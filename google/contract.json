@@ -1,0 +1,73 @@
+{
+  "version": "0.5.1",
+  "schema": "cimumw60.google.v1",
+  "sheets": {
+    "Reports": [
+      "report_id",
+      "received_at",
+      "receipt_sha256",
+      "report_sha256",
+      "state",
+      "report_file_id",
+      "image_file_id"
+    ],
+    "Reviews": [
+      "event_id",
+      "report_id",
+      "reviewer",
+      "decision",
+      "reason",
+      "at"
+    ],
+    "Cases": [
+      "event_id",
+      "report_id",
+      "case_id",
+      "status",
+      "category",
+      "at",
+      "operator",
+      "reason"
+    ],
+    "ReceiptEvents": [
+      "event_id",
+      "report_id",
+      "status",
+      "at"
+    ],
+    "Offices": [
+      "office_id",
+      "label",
+      "email",
+      "written_consent",
+      "enabled"
+    ],
+    "Outbox": [
+      "event_id",
+      "case_id",
+      "office_id",
+      "state",
+      "at",
+      "operator",
+      "note"
+    ],
+    "Publication": [
+      "snapshot_json"
+    ]
+  },
+  "publicStatuses": [
+    "reported",
+    "sent",
+    "acknowledged",
+    "resolved",
+    "reopened",
+    "closed"
+  ],
+  "receiptStatuses": [
+    "received",
+    "under_review",
+    "recorded",
+    "not_actionable",
+    "closed"
+  ]
+}
