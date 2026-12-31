@@ -46,7 +46,7 @@ try {
     const geography = await page.locator("#geo-label").textContent();
     assert.match(geography, /OSM vectors/);
     console.log("Live geography:", geography);
-    await page.locator("#mode3d").click();
+    assert.match(await page.locator("#engine").textContent(), /Three.js/, "3D must be default with verified vectors and working WebGL");
     await page.waitForFunction(() =>
         document.querySelector("#engine")?.textContent.includes("Three.js") &&
         document.querySelector("#map-loading")?.hidden,
@@ -58,8 +58,10 @@ try {
     await page.locator("#mode2d").click();
     await page.waitForFunction(() => document.querySelector("#engine")?.textContent.includes("Leaflet"));
     await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /No observations published/);
+    assert.match(await page.locator("#page-civic").textContent(), /Raise your voice/);
     assert.equal(await page.locator(".category-item").count(), 21);
+    await page.locator('[data-page="board"]').click();
+    assert.match(await page.locator("#page-board").textContent(), /Live board/);
     assert.equal(await page.locator("#photos, #demo-map, #new-report").count(), 0);
     const publication = await context.request.get(url + "data/publication.json");
     assert.ok(publication.ok());

@@ -519,7 +519,8 @@ async function init() {
     bind();
     renderCategories();
     renderLayers();
-    showPage("map");
+    const initialPage = { "#report":"civic", "#live":"board", "#map":"map", "#privacy":"data" }[location.hash] || "map";
+    showPage(initialPage);
     if (isSecureContext && navigator.serviceWorker) {
         navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch(error =>
             console.warn("Offline cache:", error.message)
