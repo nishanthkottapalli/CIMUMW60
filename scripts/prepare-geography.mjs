@@ -20,13 +20,13 @@ const fetchJSON = async(url, opt = {}) => {
     if (s.length > 60 * 1024 * 1024) throw Error("Dataset too large");
     return JSON.parse(s);
 };
-const source = "https://raw.githubusercontent.com/in-rolls/mumbai-ward-shp/main/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
+const source = "https://raw.githubusercontent.com/in-rolls/mumbai-ward-shp/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
 const full = i >= 0 ? JSON.parse(await fs.readFile(args[i + 1], "utf8")): await fetchJSON(source);
 const ward = extractWard(full), boundary = {
     type: "FeatureCollection",
     features: [ward]
 };
-const osm = j >= 0 ? JSON.parse(await fs.readFile(args[j + 1], "utf8")): await fetchJSON("https://overpass-api.de/api/interpreter", {
+const osm = j >= 0 ? JSON.parse(await fs.readFile(args[j + 1], "utf8")): await fetchJSON("https://overpass.private.coffee/api/interpreter", {
     method: "POST",
     body: new URLSearchParams({
         data: query(buffered(ward))

@@ -17,7 +17,7 @@ if (pub) {
         force: true
     });
     await fs.mkdir(root);
-    for (const f of ["index.html", "styles/main.css", "src/app.mjs", "src/domain.mjs", "src/taxonomy.mjs", "src/validation.mjs", "src/lifecycle.mjs", "src/analytics.mjs", "src/files.mjs", "src/geography.mjs", "src/maps.mjs", "src/privacy.mjs", "src/fixtures.mjs", "src/site-mode.mjs", "manifest.webmanifest", "service-worker.js", "assets/icon.svg"]) {
+    for (const f of ["index.html", "styles/main.css", "src/app.mjs", "src/domain.mjs", "src/taxonomy.mjs", "src/validation.mjs", "src/lifecycle.mjs", "src/analytics.mjs", "src/files.mjs", "src/geography.mjs", "src/public-geography.mjs", "src/maps.mjs", "src/privacy.mjs", "src/fixtures.mjs", "src/site-mode.mjs", "manifest.webmanifest", "service-worker.js", "assets/icon.svg"]) {
         const dst = path.join(root, f);
         await fs.mkdir(path.dirname(dst), {
             recursive: true

@@ -33,19 +33,45 @@ export function ring(r) {
     requireThat(r[0][0] === r.at(- 1)[0] && r[0][1] === r.at(- 1)[1], "Unclosed ring");
     return r;
 }
+/**
+ * Accept the original legacy property and the current publisher's standardised
+ * ward_no / source_properties.WARD_NO. Conflicting identifiers fail closed.
+ */
 export function extractWard(raw) {
-    requireThat(raw?.type === "FeatureCollection" && Array.isArray(raw.features), "GeoJSON FeatureCollection required");
+    requireThat(
+        raw?.type === "FeatureCollection" && Array.isArray(raw.features),
+        "GeoJSON FeatureCollection required"
+    );
     requireThat(!raw.crs || /4326|CRS84/i.test(JSON.stringify(raw.crs)), "WGS84 required");
-    const a = raw.features.filter(f => String(f.properties?.WARD_NO) === "60");
-    requireThat(a.length === 1 && parts(a[0].geometry).length, "Exactly one WARD_NO=60 polygon required");
-    const f = a[0];
-    parts(f.geometry).forEach(p => {
-        requireThat(p.length, "Empty polygon");
-        p.forEach(ring);
+
+    const matches = raw.features.filter(feature => {
+        const properties = feature.properties || {};
+        const values = [
+            properties.ward_no,
+            properties.WARD_NO,
+            properties.source_properties?.WARD_NO
+        ].filter(value => value !== undefined && value !== null).map(String);
+        if (!values.includes("60")) return false;
+        requireThat(values.every(value => value === "60"), "Conflicting ward identifiers");
+        return true;
     });
-    const b = bounds(points(f.geometry));
-    requireThat(b[0] > 72.65 && b[2] < 73.15 && b[1] > 18.8 && b[3] < 19.4 && b[2] > b[0] && b[3] > b[1], "Invalid Mumbai extent");
-    return f;
+
+    requireThat(
+        matches.length === 1 && parts(matches[0].geometry).length,
+        "Exactly one electoral Ward 60 polygon required"
+    );
+    const feature = matches[0];
+    for (const polygon of parts(feature.geometry)) {
+        requireThat(polygon.length, "Empty polygon");
+        polygon.forEach(ring);
+    }
+    const [west, south, east, north] = bounds(points(feature.geometry));
+    requireThat(
+        west > 72.65 && east < 73.15 && south > 18.8 &&
+        north < 19.4 && east > west && north > south,
+        "Invalid Mumbai extent"
+    );
+    return feature;
 }
 export function segmentDistance(p, a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
@@ -199,6 +225,7 @@ export function world(raw, {
         ward,
         vectors,
         synthetic,
+        boundaryOnly: !vectors.features.length,
         projection: projection([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]),
         bounds: b
     };

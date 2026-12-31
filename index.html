@@ -3,8 +3,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-        <meta name="referrer" content="no-referrer">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+        <meta name="referrer" content="strict-origin-when-cross-origin">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://overpass.private.coffee; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
         <title>CIMUMW60 · Civic Intelligence</title>
         <link rel="stylesheet" href="./styles/main.css">
         <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
@@ -34,9 +34,13 @@
             <p id="status" role="status" class="status">Loading application…</p>
             <section id="view-map" class="view map-view">
                 <div class="map-controls">
+                    <button id="ward-map">Ward 60 map</button>
+                    <button id="demo-map">Synthetic demo</button>
                     <button id="mode2d" class="active">2D map</button>
                     <button id="mode3d">3D ward</button>
                     <button id="zoom-selected">Centre on selection</button>
+                    <button id="load-vectors">Load 3D / OSM vectors</button>
+                    <button id="osm-tiles" hidden>Show online basemap</button>
                     <label>Category 
                         <select id="map-category">
                         </select>
@@ -54,7 +58,7 @@
                     <span id="selected">Select a point, then create an observation.</span>
                 </div>
                 <div class="map-foot">
-                    <span>Geography: imported OSM vectors · no live external tile requests.</span>
+                    <span><span id="map-source">Ward boundary / OpenStreetMap</span> · <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 boundary source</a></span>
                     <span id="engine">
                     </span>
                 </div>
@@ -63,6 +67,7 @@
                 <div class="section-heading">
                     <h2>Issue register</h2>
                     <button id="import-result">Import ML result</button>
+                    <button id="export-pending">Export approved pending requests</button>
                 </div>
                 <label>Search 
                     <input id="search" type="search" placeholder="Category, status or observation text">
@@ -97,7 +102,7 @@
                     <button id="reset-evaluation">Reset synthetic dataset</button>
                 </div>
                 <h3>Geography</h3>
-                <p>Use an authorised 2025 electoral boundary and complete Overpass JSON. No actual ward polygon is bundled.</p>
+                <p>Load the published Ward 60 boundary and OSM vectors using the fixed public-map extent, or import your own authorised geographic data. Boundary georeferencing is approximate; reuse licence is not specified by its publisher.</p>
                 <label>Boundary GeoJSON 
                     <input id="boundary" type="file" accept=".geojson,.json">
                 </label>
@@ -107,6 +112,7 @@
                 <label class="check">
                     <input id="geo-consent" type="checkbox"> I have checked boundary reuse permissions.</label>
                 <button id="load-geography">Import geography locally</button>
+                <button id="download-geography">Load published geography into field workspace</button>
                 <h3>Data portability</h3>
                 <div class="actions">
                     <button id="backup">Export private backup</button>
@@ -224,7 +230,7 @@
             <p>AI output is not a civic finding. Draw a corrected box on the annotation canvas if needed.</p>
             <label>Decision 
                 <select id="decision">
-                    <option value="accepted">Accept suggestion</option>
+                    <option value="" selected>Choose a review decision</option><option value="accepted">Accept suggestion</option>
                     <option value="corrected">Correct suggestion</option>
                     <option value="rejected">Reject suggestion</option>
                     <option value="inconclusive">Inconclusive</option>

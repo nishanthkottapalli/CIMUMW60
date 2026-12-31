@@ -18,7 +18,7 @@ const colours = {
 // Leaflet expects latitude first; the civic domain uses GeoJSON order.
 const toLatLng = point => [point[1], point[0]];
 
-export async function leafletMap(element, world, selectPoint) {
+export async function leafletMap(element, world, selectPoint, { onlineTiles = false } = {}) {
     const L = await import("../vendor/leaflet/leaflet.esm.js");
     const map = L.map(element, {
         // SVG is the conservative pilot renderer. Avoid canvas redraw work
@@ -40,6 +40,24 @@ export async function leafletMap(element, world, selectPoint) {
             ? '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · approximate imported boundary'
             : "No imported boundary";
     map.attributionControl.addAttribution(attribution);
+
+    // Online raster tiles are only available in the public map viewer.
+    // Private field mode never sends a viewport derived from a report.
+    let tileLayer = null;
+    function setOnlineTiles(enabled) {
+        if (disposed) return;
+        if (enabled && !tileLayer) {
+            tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                referrerPolicy: "strict-origin-when-cross-origin"
+            }).addTo(map);
+        } else if (!enabled && tileLayer) {
+            map.removeLayer(tileLayer);
+            tileLayer = null;
+        }
+    }
+    setOnlineTiles(onlineTiles);
 
     const vectors = L.layerGroup().addTo(map);
     const markers = L.layerGroup().addTo(map);
@@ -101,6 +119,7 @@ export async function leafletMap(element, world, selectPoint) {
 
     return {
         label: "Leaflet 2D",
+        setOnlineTiles,
         focus(point) {
             if (disposed) return;
             map.stop();
@@ -140,7 +159,7 @@ export async function leafletMap(element, world, selectPoint) {
 }
 
 export async function threeMap(el, w, select) {
-    if (!w) throw Error("Import geography before opening 3D");
+    if (!w || w.boundaryOnly) throw Error("Load OSM vectors before opening 3D");
     const T = await import("../vendor/three/three.module.js"), scene = new T.Scene(), renderer = new T.WebGLRenderer({
         antialias: true,
         powerPreference: "high-performance"

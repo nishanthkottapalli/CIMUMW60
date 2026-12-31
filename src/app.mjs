@@ -42,6 +42,15 @@ import {
 import {
     PUBLIC_SITE
 } from "./site-mode.mjs";
+import {
+    loadPublishedBoundary, loadPublishedVectors, boundaryWorld
+} from "./public-geography.mjs";
+
+let mapMode = "synthetic";
+let publicBoundary = null;
+let publicVectors = null;
+let onlineTiles = false;
+
 const $ = id => document.getElementById(id), el = (tag, text, cls) => {
     const n = document.createElement(tag);
     if (text !== undefined) n.textContent = text;
@@ -111,7 +120,10 @@ function filtered(cat, status, q = "") {
     return state.records.filter(r => (!cat || r.category === cat) && (!status || r.status === status) && (!q || JSON.stringify([r.id, CAT[r.category].name, r.status, r.observations.map(o => o.note)]).toLowerCase().includes(q.toLowerCase())));
 }
 function pins() {
-    if (state && map) map.setIssues(filtered($("map-category").value, $("map-status").value), id => run(() => openCase(id)));
+    if (!state || !map) return;
+    const visibleRecords = mapMode === "ward" ? [] :
+        filtered($("map-category").value, $("map-status").value);
+    map.setIssues(visibleRecords, id => run(() => openCase(id)));
 }
 function selectPoint(p, f = null) {
     selected = coord(p);
@@ -124,16 +136,17 @@ async function renderMap() {
     $("engine").textContent = "Loading map…";
     $("map").replaceChildren();
     try {
-        map = mode === "3d" ? await threeMap($("map"), world, selectPoint): await leafletMap($("map"), world, selectPoint);
+        map = mode === "3d" ? await threeMap($("map"), world, selectPoint): await leafletMap($("map"), world, selectPoint, { onlineTiles: mapMode === "ward" && onlineTiles });
     } catch (e) {
         if (mode === "3d") {
             mode = "2d";
             message("3D unavailable: " + e.message + "; returning to 2D", true);
-            map = await leafletMap($("map"), world, selectPoint);
+            map = await leafletMap($("map"), world, selectPoint, { onlineTiles: mapMode === "ward" && onlineTiles });
         } else throw e;
     } $("engine").textContent = map.label;
     $("mode2d").classList.toggle("active", mode === "2d");
     $("mode3d").classList.toggle("active", mode === "3d");
+    $("mode3d").disabled = !world || !!world.boundaryOnly;
     pins();
 }
 function show(next) {
@@ -157,6 +170,8 @@ async function openWorkspace(w) {
     $("workspace-badge").textContent = "Opening workspace";
     store = await Files.open(w);
     workspace = w;
+    mapMode = w === "field" ? "field" : "synthetic";
+    onlineTiles = false;
     events = await store.events();
     if (w === "evaluation" && !events.length) {
         await store.lock(async() => {
@@ -177,8 +192,88 @@ async function openWorkspace(w) {
     updateState();
     await renderMap();
     $("workspace-badge").textContent = w === "evaluation" ? "SYNTHETIC EVALUATION" : "PRIVATE FIELD";
+    syncMapControls();
     message("Workspace opened: " + w);
 }
+// Real geography and synthetic observation fixtures must not share a map layer.
+function syncMapControls() {
+    const viewingWard = mapMode === "ward";
+    $("ward-map").classList.toggle("active", viewingWard || mapMode === "field");
+    $("demo-map").classList.toggle("active", mapMode === "synthetic");
+    $("load-vectors").hidden = mapMode === "synthetic";
+    $("osm-tiles").hidden = !viewingWard;
+    $("osm-tiles").textContent = onlineTiles ? "Hide online basemap" : "Show online basemap";
+    $("new-report").disabled = viewingWard;
+    $("map-category").disabled = viewingWard;
+    $("map-status").disabled = viewingWard;
+    $("map-source").textContent = mapMode === "synthetic"
+        ? "Synthetic geometry and simulated observations"
+        : viewingWard
+            ? "2025 electoral boundary · public geography only · no report markers"
+            : "Private field geography · local vectors only";
+}
+
+function geographyLabel() {
+    if (!world) return "Ward boundary not loaded; retry or import authorised data";
+    if (world.synthetic) return "Synthetic map — not actual Ward 60";
+    if (world.boundaryOnly) return "Ward 60 · 3 Oct 2025 · approximate boundary · vectors not loaded";
+    return "Ward 60 · " + world.vectors.features.length +
+        " OSM vectors · " + world.vectors.skipped + " parser skips";
+}
+
+async function openWardMap() {
+    mapMode = "ward";
+    mode = "2d";
+    selected = null;
+    onlineTiles = true;
+    syncMapControls();
+    show("map");
+    $("selected").textContent = "Public map only — no civic evidence";
+    message("Loading published 2025 Ward 60 boundary…");
+    try {
+        publicBoundary = publicBoundary || await loadPublishedBoundary();
+        world = publicVectors ? createWorld(publicVectors) : boundaryWorld(publicBoundary);
+        $("geo-label").textContent = geographyLabel();
+        await renderMap();
+        message("Ward 60 boundary loaded. Select Load 3D / OSM vectors for local vector rendering.");
+    } catch (error) {
+        world = null;
+        $("geo-label").textContent = geographyLabel();
+        await renderMap();
+        message("Boundary unavailable: " + error.message + ". Retry Ward 60 map; the basemap is not a boundary.", true);
+    }
+}
+
+async function loadVectors() {
+    if (mapMode === "field") {
+        requireThat(!PUBLIC_SITE && workspace === "field", "Private field workspace required");
+        const geography = await store.geography();
+        requireThat(geography, "Use Workspace → Load published geography into field workspace");
+        world = createWorld(geography);
+    } else {
+        requireThat(mapMode === "ward", "Open the real Ward 60 map first");
+        publicBoundary = publicBoundary || await loadPublishedBoundary();
+        message("Loading OpenStreetMap vectors for the fixed ward extent…");
+        publicVectors = await loadPublishedVectors(publicBoundary);
+        world = createWorld(publicVectors);
+    }
+    $("geo-label").textContent = geographyLabel();
+    if (mapMode === "ward") onlineTiles = false;
+    await renderMap();
+    syncMapControls();
+    message("OSM vectors ready — 2D and 3D are available.");
+}
+
+async function loadFieldGeography() {
+    requireThat(!PUBLIC_SITE && workspace === "field", "Private field workspace required");
+    requireThat($("geo-consent").checked, "Review the boundary reuse note first");
+    message("Retrieving only the fixed public Ward 60 geographic extent…");
+    const boundary = await loadPublishedBoundary();
+    const geography = await loadPublishedVectors(boundary);
+    await store.putGeography(geography);
+    await openWorkspace("field");
+}
+
 function renderRegister() {
     const out = $("register");
     out.replaceChildren();
@@ -211,7 +306,8 @@ function renderAnalytics() {
 function categoryFields() {
     const cat = CAT[$("category").value];
     $("category-hint").textContent = TEXT_ONLY.has(cat.id) ? "Text only. Do not capture or identify people.": "Capture physical conditions only from a safe public position. Media optional; privacy review required before export.";
-    $("photos-label").hidden = TEXT_ONLY.has(cat.id);
+    $("photos-label").hidden = PUBLIC_SITE || TEXT_ONLY.has(cat.id);
+    $("photos").disabled = PUBLIC_SITE || TEXT_ONLY.has(cat.id);
     if (TEXT_ONLY.has(cat.id)) $("photos").value = "";
     $("extra-fields").replaceChildren(...cat.fields.map((f, i) => {
         const l = el("label", f), input = el("input");
@@ -240,6 +336,7 @@ function suggest() {
     }
 }
 function openReport(r = null) {
+    requireThat(mapMode !== "ward", "Open synthetic demo or private field workspace first");
     follow = r;
     source = selected ? "map": "manual";
     accuracy = null;
@@ -260,8 +357,9 @@ function openReport(r = null) {
     $("report-dialog").showModal();
 }
 async function saveReport(draft = false) {
+    requireThat(mapMode !== "ward", "Public geography is view-only");
     const category = $("category").value, p = locationFromInputs(), at = new Date($("observed").value).toISOString(), media = [], files = [...$("photos").files];
-    requireThat(files.length <= 4 && (!TEXT_ONLY.has(category) || files.length === 0), "Invalid photographs");
+    requireThat(files.length <= 4 && (!TEXT_ONLY.has(category) || files.length === 0) && (!PUBLIC_SITE || files.length === 0), "Invalid photographs");
     const fields = Object.fromEntries(CAT[category].fields.map((f, i) => [f, $("extra-" + i).value]));
     requireThat($("note").value.trim(), "Observation is required");
     for (const f of files) {
@@ -359,7 +457,7 @@ async function openCase(id) {
 }
 let tool = "crop", start = null;
 async function openPrivacy(r, o, h) {
-    requireThat(!TEXT_ONLY.has(r.category), "Text-only category");
+    requireThat(!PUBLIC_SITE && !TEXT_ONLY.has(r.category), "Real media processing is local-only");
     original = {
         r,
         o,
@@ -465,7 +563,7 @@ async function importResult() {
     correction = null;
     $("review-reason").value = "";
     $("correct-category").value = a.category;
-    $("decision").value = "accepted";
+    $("decision").value = "";
     $("machine-output").textContent = JSON.stringify(r, null, 2);
     $("review-image").hidden = true;
     const c = $("annotation"), s = Math.min(1, 900 / b.width, 600 / b.height);
@@ -498,6 +596,7 @@ function reviewPoint(e) {
     return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))];
 }
 async function saveReview() {
+    requireThat($("decision").value, "Choose an explicit review decision");
     const {
         r,
         a,
@@ -526,6 +625,17 @@ function bind() {
     document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => $(b.dataset.close).close());
     for (const id of ["map-category", "map-status"]) $(id).onchange = pins;
     for (const id of ["filter-category", "filter-status", "search"]) $(id).oninput = renderRegister;
+    $("ward-map").onclick = () => run(openWardMap);
+    $("demo-map").onclick = () => run(() => openWorkspace("evaluation"));
+    $("load-vectors").onclick = () => run(loadVectors);
+    $("osm-tiles").onclick = () => {
+        if (mapMode !== "ward") return;
+        onlineTiles = !onlineTiles;
+        map?.setOnlineTiles?.(onlineTiles);
+        syncMapControls();
+    };
+    $("download-geography").disabled = PUBLIC_SITE;
+    $("download-geography").onclick = () => run(loadFieldGeography);
     $("new-report").onclick = () => run(() => openReport());
     $("mode2d").onclick = () => run(async() => {
         mode = "2d";
@@ -594,7 +704,9 @@ function bind() {
     $("backup").onclick = () => run(async() => {
         if (confirm("Export private originals and precise locations? Keep this file offline.")) download(await store.backup(), workspace + ".observation-backup.json");
     });
+    $("restore").disabled = PUBLIC_SITE;
     $("restore").onclick = () => run(async() => {
+        requireThat(!PUBLIC_SITE, "Backup restore is local-only");
         const b = await pickJSON();
         if (b && confirm("Replace the current workspace? Export a backup first.")) {
             await store.restore(b, g => createWorld(g));
@@ -609,6 +721,7 @@ function bind() {
         events
     }, workspace + "-events.json");
     $("inspection").onclick = () => run(async() => {
+        requireThat(mapMode !== "ward", "Public geography is view-only");
         requireThat(selected, "Select inspection point on map");
         const note = prompt("Inspection note; no personal details");
         if (note) await append("inspection", {
@@ -651,7 +764,28 @@ function bind() {
     $("preview-derivative").onclick = () => run(preparePreview);
     $("privacy-confirm").onchange = () => $("approve-export").disabled = !$("privacy-confirm").checked || !editing?.preview;
     $("approve-export").onclick = () => run(approveExport);
+    $("import-result").disabled = PUBLIC_SITE;
+    $("export-pending").disabled = PUBLIC_SITE;
     $("import-result").onclick = () => run(importResult);
+    $("export-pending").onclick = () => run(async () => {
+        requireThat(!PUBLIC_SITE, "Approved evidence export is local-only");
+        const reviewed = new Set(state.reviews.map(item => item.result.package_id));
+        const pending = state.approvals.filter(item => !reviewed.has(item.package_id));
+        requireThat(pending.length > 0, "No approved unreviewed requests");
+        requireThat(pending.length <= 100, "Export smaller approved batches");
+        const requests = [];
+        for (const approval of pending) {
+            const file = await store.image(approval.image_sha256);
+            const request = await requestFor(
+                approval.category, new Blob([file], { type: "image/png" }),
+                workspace === "evaluation", true
+            );
+            request.package_id = approval.package_id;
+            requests.push(request);
+        }
+        download({ schema: "cimumw60.request-batch.v1", requests }, "approved.processing-batch.json");
+        message("Approved pending request batch exported. Use private MLOps or local processing.");
+    });
     $("save-review").onclick = () => run(saveReview);
     const rc = $("annotation");
     rc.onpointerdown = e => {
@@ -682,6 +816,7 @@ function bind() {
 async function init() {
     bind();
     await openWorkspace("evaluation");
+    if (PUBLIC_SITE) await openWardMap();
     if (isSecureContext && "serviceWorker" in navigator) {
         try {
             await navigator.serviceWorker.register("./service-worker.js");
