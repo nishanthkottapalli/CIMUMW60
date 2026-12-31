@@ -45,6 +45,20 @@ if (pub) {
     await fs.mkdir("_site/data");
     for (const [f, v] of [["chronology.json", fixtures()], ["issues.json", s.records], ["issues.geojson", geojson(s.records)], ["analytics.json", analytics(s.records)]]) await fs.writeFile("_site/data/" + f, JSON.stringify(v, null, 2));
     await fs.writeFile("_site/data/issues.csv", csv(s.records));
+    // Only the two named, separately generated public ODbL files may enter Pages.
+    try {
+        await fs.access("build/public-geography/manifest.json");
+        const folder = path.join(root, "data/public-geography");
+        await fs.mkdir(folder, { recursive: true });
+        for (const name of ["osm.json", "manifest.json"]) {
+            const source = path.join("build/public-geography", name);
+            const info = await fs.lstat(source);
+            if (!info.isFile() || info.isSymbolicLink()) throw Error("Invalid public geography file");
+            await fs.copyFile(source, path.join(folder, name));
+        }
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
     const all = await fs.readdir(root);
     if (all.some(x => ![".nojekyll", "index.html", "styles", "src", "manifest.webmanifest", "service-worker.js", "assets", "vendor", "data"].includes(x))) throw Error("Unexpected Pages artifact");
 }

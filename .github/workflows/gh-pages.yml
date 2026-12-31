@@ -49,8 +49,12 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run browser
+      - name: Verify published boundary and prepare optional public OSM snapshot
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: node scripts/prepare-public-osm.mjs
       - run: npm run build:pages
       - run: node scripts/verify-pages.mjs
+      - run: node tests/public-browser.mjs
       - name: Package synthetic-only site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa

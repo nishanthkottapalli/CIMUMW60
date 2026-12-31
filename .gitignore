@@ -8,3 +8,5 @@ data/geography/
 *.processing-result.json
 __pycache__/
 .env*
+
+build/

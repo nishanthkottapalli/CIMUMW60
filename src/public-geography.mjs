@@ -118,7 +118,7 @@ function validateVectors(osm, boundary) {
     return geography;
 }
 
-export async function loadPublishedVectors(boundary, { refresh = false, offlineOnly = false } = {}) {
+export async function loadPublishedVectors(boundary, { refresh = false, offlineOnly = false, snapshotOnly = false } = {}) {
     const key = "./.public-map/ward60-osm";
     const previous = await cached(key);
     const validPrevious = previous?.revision === SOURCE_REVISION && previous?.osm;
@@ -131,7 +131,18 @@ export async function loadPublishedVectors(boundary, { refresh = false, offlineO
     // provider. Snapshots are ODbL data, not copies of private field records.
     if (!refresh && !offlineOnly) {
         try {
+            const manifest = await fetchJSON(new URL("../data/public-geography/manifest.json", import.meta.url));
+            requireThat(
+                manifest.schema === "cimumw60.public-osm.v1" &&
+                manifest.boundary_revision === SOURCE_REVISION &&
+                manifest.licence === "ODbL-1.0",
+                "Unexpected geographic snapshot manifest"
+            );
             const snapshot = await fetchJSON(new URL("../data/public-geography/osm.json", import.meta.url));
+            const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+            const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+                byte => byte.toString(16).padStart(2, "0")).join("");
+            requireThat(hash === manifest.osm_sha256, "OSM snapshot digest mismatch");
             const geography = validateVectors(snapshot, boundary);
             await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm: snapshot });
             return geography;
@@ -139,7 +150,7 @@ export async function loadPublishedVectors(boundary, { refresh = false, offlineO
             // Optional snapshot is not present in every release.
         }
     }
-    if (offlineOnly) throw Error("No locally cached OSM vectors");
+    if (offlineOnly || snapshotOnly) throw Error("No locally available OSM vector snapshot");
 
     try {
         const osm = await fetchJSON(OSM_ENDPOINT, {

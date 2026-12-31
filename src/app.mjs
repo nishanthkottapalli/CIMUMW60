@@ -224,6 +224,7 @@ function geographyLabel() {
 async function openWardMap() {
     mapMode = "ward";
     mode = "2d";
+    $("engine").textContent = "Loading ward map…";
     selected = null;
     onlineTiles = true;
     syncMapControls();
@@ -232,10 +233,19 @@ async function openWardMap() {
     message("Loading published 2025 Ward 60 boundary…");
     try {
         publicBoundary = publicBoundary || await loadPublishedBoundary();
+        if (!publicVectors) {
+            try {
+                publicVectors = await loadPublishedVectors(publicBoundary, { snapshotOnly: true });
+            } catch {
+                // Boundary and public raster basemap still work without vector data.
+            }
+        }
         world = publicVectors ? createWorld(publicVectors) : boundaryWorld(publicBoundary);
+        onlineTiles = !publicVectors;
         $("geo-label").textContent = geographyLabel();
         await renderMap();
-        message("Ward 60 boundary loaded. Select Load 3D / OSM vectors for local vector rendering.");
+        syncMapControls();
+        message(publicVectors ? "Ward 60 boundary and OSM vectors loaded. 2D and 3D are ready." : "Ward 60 boundary loaded. Select Load 3D / OSM vectors for local vector rendering.");
     } catch (error) {
         world = null;
         $("geo-label").textContent = geographyLabel();
@@ -816,7 +826,7 @@ function bind() {
 async function init() {
     bind();
     await openWorkspace("evaluation");
-    if (PUBLIC_SITE) await openWardMap();
+    if (PUBLIC_SITE) await run(openWardMap);
     if (isSecureContext && "serviceWorker" in navigator) {
         try {
             await navigator.serviceWorker.register("./service-worker.js");
