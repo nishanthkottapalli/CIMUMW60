@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
-import { BOUNDARY_URL } from "../src/public-geography.mjs";
+import { BOUNDARY_URL, BOUNDARY_MIRROR, GEOGRAPHY_CACHE, SOURCE_REVISION } from "../src/public-geography.mjs";
 
 const base = "http://127.0.0.1:8769/";
 const server = spawn("python3", ["-m", "http.server", "8769",
@@ -34,12 +34,34 @@ try {
     if (error.code !== "ENOENT") throw error;
 }
 
-async function openContext(options) {
+async function openContext(options, { blockBoundary = false, corruptCache = false } = {}) {
     const context = await browser.newContext(options);
-    await context.route(BOUNDARY_URL, route => route.fulfill({
-        status: 200, contentType: "application/json",
-        headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
-    }));
+    for (const source of [BOUNDARY_URL, BOUNDARY_MIRROR]) {
+        await context.route(source, route => blockBoundary ? route.abort() : route.fulfill({
+            status: 200, contentType: "application/json",
+            headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
+        }));
+    }
+    if (corruptCache) {
+        // Seed corrupted old geography without importing the app itself.
+        await context.route(base + "cache-seed", route => route.fulfill({
+            contentType: "text/html", body: "<!doctype html><title>cache test</title>"
+        }));
+        const setup = await context.newPage();
+        await setup.goto(base + "cache-seed");
+        await setup.evaluate(async ({ cacheName, revision }) => {
+            const cache = await caches.open(cacheName);
+            const entries = {
+                "ward60-boundary": { revision, data: { invalid: true } },
+                "ward60-verified-snapshot-v1": { manifest: { invalid: true }, osm: {} }
+            };
+            for (const [key, value] of Object.entries(entries)) {
+                await cache.put(new URL("./.public-map/" + key, location.href),
+                    new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } }));
+            }
+        }, { cacheName: GEOGRAPHY_CACHE, revision: SOURCE_REVISION });
+        await setup.close();
+    }
     await context.route("https://tile.openstreetmap.org/**", route => route.abort());
     // No external OSM vector requests from the UI test. Actual acquisition
     // and checksum validation were performed in the build step.
@@ -144,6 +166,43 @@ try {
     }
     assert.deepEqual(errors, []);
     await context.close();
+
+    if (verifiedSnapshot) {
+        const recovery = await openContext({ viewport: { width: 1280, height: 820 } },
+            { corruptCache: true });
+        assert.match(await recovery.page.locator("#geo-label").textContent(), /electoral boundary/);
+        assert.equal(await recovery.page.locator("#mode3d").isEnabled(), true);
+        await recovery.context.close();
+
+        const missing = await openContext({ viewport: { width: 1280, height: 820 } },
+            { blockBoundary: true });
+        assert.match(await missing.page.locator("#geo-label").textContent(), /real OSM vectors.*outline unavailable/);
+        assert.equal(await missing.page.locator('[data-map-layer="boundary"]').count(), 0);
+        assert.equal(await missing.page.locator("#load-vectors").isVisible(), true);
+        assert.equal(await missing.page.locator("#mode3d").isEnabled(), true);
+        await missing.page.locator("#mode3d").click();
+        await missing.page.waitForFunction(() =>
+            document.querySelector("#engine").textContent.includes("Three.js") &&
+            document.querySelector("#map-loading").hidden);
+        // Trigger the actual browser context-loss event on the renderer.
+        const lost = await missing.page.locator("#map canvas").evaluate(canvas => {
+            const gl = canvas.getContext("webgl2");
+            const extension = gl?.getExtension("WEBGL_lose_context");
+            if (!extension) return false;
+            extension.loseContext();
+            return true;
+        });
+        if (lost) {
+            await missing.page.waitForFunction(() =>
+                document.querySelector("#engine").textContent.includes("Leaflet") &&
+                document.querySelector("#map-loading").hidden);
+        } else {
+            throw Error("WebGL context loss could not be exercised");
+        }
+        assert.deepEqual(missing.errors, []);
+        await missing.context.close();
+        console.log("Corrupt cache recovery, vector-only rendering and WebGL context-loss recovery passed.");
+    }
 
     const mobile = await openContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

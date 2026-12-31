@@ -37,6 +37,7 @@ assert.equal(publication.state, "not_published");
 assert.deepEqual(publication.observations, []);
 const html = await fs.readFile("_site/index.html", "utf8");
 assert.ok(html.includes("./src/public-app.mjs"));
+assert.ok(html.includes('name="cimumw60-revision" content="' + (process.env.GITHUB_SHA || "local") + '"'));
 assert.ok(!html.includes("./src/app.mjs"));
 for (const file of ["src/fixtures.mjs", "src/app.mjs", "src/files.mjs",
     "src/synthetic-evidence.mjs", "data/issues.json", "data/chronology.json",

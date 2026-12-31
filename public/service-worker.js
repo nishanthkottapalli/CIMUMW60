@@ -1,5 +1,5 @@
-/** The public shell has no reporting fixtures or private application data. */
-const CACHE = "cimumw60-pages-v042-2";
+/** Versioned public shell only; do not read or delete private workspace files. */
+const CACHE = "cimumw60-pages-v043-1";
 const SHELL = [
     "./", "./index.html", "./styles/public.css", "./styles/map-controls.css",
     "./manifest.webmanifest", "./assets/icon.svg",
@@ -14,28 +14,33 @@ const SHELL = [
 const allowed = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", event => {
-    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+    const requests = SHELL.map(path => new Request(new URL(path, self.registration.scope), { cache: "reload" }));
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
+
 self.addEventListener("activate", event => {
     event.waitUntil(caches.keys().then(keys => Promise.all(keys
         .filter(key => (key.startsWith("cimumw60-pages-") || /^cimumw60-v0[0-9]+-/.test(key)) && key !== CACHE)
         .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
+
+async function offlineResponse(key) {
+    const cache = await caches.open(CACHE);
+    return await cache.match(key) || Response.error();
+}
+
 self.addEventListener("fetch", event => {
     if (event.request.method !== "GET") return;
     const url = new URL(event.request.url);
     if (event.request.mode === "navigate" && url.origin === location.origin &&
         url.href.startsWith(self.registration.scope)) {
-        event.respondWith(fetch(event.request).catch(() =>
-            caches.match(new URL("index.html", self.registration.scope))));
+        event.respondWith(fetch(event.request, { cache: "no-cache" }).catch(() =>
+            offlineResponse(new URL("index.html", self.registration.scope))));
         return;
     }
     if (!allowed.has(event.request.url)) return;
-    event.respondWith(fetch(event.request).then(response => {
-        if (response.ok && response.type === "basic") {
-            const copy = response.clone();
-            event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
-        }
-        return response;
-    }).catch(() => caches.match(event.request).then(response => response || Response.error())));
+
+    // Network first for an online release; offline fallback must come from
+    // this exact shell cache rather than another version or workspace.
+    event.respondWith(fetch(event.request).catch(() => offlineResponse(event.request)));
 });

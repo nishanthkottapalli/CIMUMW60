@@ -1,6 +1,6 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-**v0.4.2 · evaluation candidate.** Local-first civic reporting and review using
+**v0.4.3 · evaluation candidate.** Local-first civic reporting and review using
 plain JSON, CSV, ordinary image files, Leaflet and Three.js. The public
 repository contains source and local test fixtures. GitHub Pages uses a separate
 read-only entry point with actual geography, no simulated civic records and no
@@ -122,3 +122,14 @@ engines support visible zoom controls, fit-to-ward, layer visibility, selection,
 keyboard and touch navigation. 3D also supports rotation, tilt and north reset.
 Named feature search runs locally in the public map data. Building heights and
 tile-derived display geometries are approximate. Field evidence remains local.
+
+## v0.4.3 — geography and map recovery
+
+The public viewer loads its checksum-verified ODbL snapshot independently of
+the electoral publisher. If the latter is unavailable, actual roads and
+buildings remain viewable in both map engines; no replacement ward polygon
+is drawn, and point-in-ward membership stays unknown. Invalid geographic cache
+entries are ignored and replaced from valid sources. The public map recovers
+from a lost WebGL context by switching to 2D. The actual published site is
+checked by a separate post-deployment browser smoke test. The local reporting
+workspace continues to require valid electoral geography for real observations.

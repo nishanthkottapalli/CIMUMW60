@@ -95,3 +95,17 @@
     width: 18px;
     min-height: 18px;
 }
+
+/* Compact tools remain inside the map on small touch and landscape displays. */
+@media (max-width: 700px), (max-height: 650px) {
+    .map-navigation {
+        grid-template-columns: 44px 44px;
+        gap: 5px;
+        align-items: start;
+        justify-items: stretch;
+        max-width: 94px;
+    }
+    .map-navigation button { width: 44px; min-height: 44px; }
+    .map-navigation .map-button-stack { gap: 4px; }
+    .map-navigation #map-fit { align-self: start; }
+}

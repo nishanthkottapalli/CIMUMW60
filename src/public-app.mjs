@@ -135,6 +135,9 @@ function updateControls() {
     $("mode3d").setAttribute("aria-pressed", String(state.mode === "3d"));
     $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
     $("mode2d").disabled = state.loading;
+    for (const id of ["map-zoom-in", "map-zoom-out", "map-fit", "map-north", "map-rotate-left", "map-rotate-right", "map-tilt"]) {
+        $(id).disabled = !state.map;
+    }
     $("osm-tiles").hidden = state.mode === "3d";
     $("osm-tiles").setAttribute("aria-pressed", String(state.onlineTiles));
     $("osm-tiles").textContent = state.onlineTiles ? "Hide street basemap" : "Street basemap";
@@ -166,6 +169,7 @@ async function renderMap(preserveView = false) {
             ? await threeMap($("map"), state.world, selectPoint, options)
             : await leafletMap($("map"), state.world, selectPoint, options);
     } catch (error) {
+        if (state.mode !== "3d") throw error;
         state.mode = "2d";
         $("map").replaceChildren();
         state.map = await leafletMap($("map"), state.world, selectPoint, options);
@@ -437,16 +441,17 @@ async function init() {
     renderCategories();
     renderLayers();
     showPage("map");
-    await loadMap();
     if (isSecureContext && navigator.serviceWorker) {
-        navigator.serviceWorker.register("./service-worker.js").catch(error =>
+        navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch(error =>
             console.warn("Offline cache:", error.message)
         );
     }
+    await loadMap();
 }
 
 init().catch(error => {
     status("Map could not initialise — retry");
     $("load-vectors").hidden = false;
+    $("map-loading").hidden = true;
     console.error(error);
 });

@@ -14,7 +14,13 @@ async function copy(source, destination) {
 if (publicBuild) {
     await fs.rm(output, { recursive: true, force: true });
     await fs.mkdir(output);
-    await copy("public/index.html", path.join(output, "index.html"));
+    const revision = process.env.GITHUB_SHA || "local";
+    if (!/^(local|[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) throw Error("Invalid release revision");
+    const html = (await fs.readFile("public/index.html", "utf8")).replace(
+        'name="cimumw60-revision" content="local"',
+        'name="cimumw60-revision" content="' + revision + '"'
+    );
+    await fs.writeFile(path.join(output, "index.html"), html);
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
