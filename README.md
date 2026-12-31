@@ -133,3 +133,7 @@ entries are ignored and replaced from valid sources. The public map recovers
 from a lost WebGL context by switching to 2D. The actual published site is
 checked by a separate post-deployment browser smoke test. The local reporting
 workspace continues to require valid electoral geography for real observations.
+
+## Anonymous community reporting candidate (v0.5.0)
+
+See [anonymous reporting architecture and deployment](docs/ANONYMOUS-REPORTING.md). The public form requires a separately deployed HTTPS intake service. This branch does not alter the live v0.4.3 deployment until the endpoint is configured and qualified.

@@ -229,3 +229,23 @@ dialog::backdrop { background: #132b30a8; }
     .map-selection-summary { padding: 7px 10px; }
     .map-navigation button { width: 44px; min-height: 44px; }
 }
+
+/* Anonymous reporting is a self-contained form, not a technical workspace. */
+#reporting-guide { width: min(620px, calc(100vw - 24px)); }
+#reporting-guide fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#reporting-guide label { display: grid; gap: 5px; margin: 12px 0; font-size: 13px; font-weight: 600; }
+#reporting-guide input:not([type=checkbox]), #reporting-guide select, #reporting-guide textarea {
+    width: 100%; min-height: 44px; padding: 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+}
+#reporting-guide .report-check { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; }
+#reporting-guide .report-check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--accent); }
+.report-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+.report-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+#public-image-canvas, #public-final-preview { display: block; max-width: 100%; height: auto; margin-top: 12px; }
+#public-image-canvas { touch-action: none; cursor: crosshair; }
+#public-receipt { margin-top: 12px; padding: 14px; overflow-wrap: anywhere; }
+#public-receipt > div { min-width: 0; width: 100%; }
+#report-message, #public-status-result { font-size: 13px; margin-top: 12px; }
+.report-error { color: #a13c23; }
+.report-track { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }

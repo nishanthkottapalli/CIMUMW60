@@ -29,7 +29,7 @@
             <button data-page="data">Data &amp; privacy</button>
         </nav>
         <button id="private-report" class="primary report-button">
-            <span aria-hidden="true">+</span> Private reporting
+            <span aria-hidden="true">+</span> Report an issue
         </button>
     </header>
     <main id="main">
@@ -77,7 +77,7 @@
                     <div class="panel-section civic-section">
                         <div class="eyebrow">Civic intelligence</div>
                         <h2>No public observations yet</h2>
-                        <p>Real field records remain private until explicitly reviewed for publication. No reports does not mean no problems.</p>
+                        <p>Submitted field records remain private until explicitly reviewed for publication. No reports does not mean no problems.</p>
                         <button class="secondary wide" data-open-page="civic">Browse 21 issue categories</button>
                     </div>
                 </aside>
@@ -179,11 +179,11 @@
                     <h2>Published civic information</h2>
                     <p class="large-value">Not published</p>
                     <p>No actual observations have been approved for this public site. No simulated reports, fabricated counts, hotspot claims or model predictions are displayed.</p>
-                    <p>For genuine observations, use the private local application and its reviewed processing workflow.</p>
+                    <p>Report genuine observations from this webapp when online intake is enabled. The private local application is reserved for the internal review team.</p>
                 </section>
                 <section class="info-card">
                     <h2>Privacy by design</h2>
-                    <p>This site does not ask for your location, accept field photographs or upload evidence. Place search operates on the loaded map.</p>
+                    <p>The reporting form requires no account or contact details. Only a selected issue location, description and explicitly approved image derivative are submitted to a private intake service when configured. Place search operates locally.</p>
                     <p>Public geography is retrieved from named map sources. Enabling street tiles sends the visible map extent to OpenStreetMap. Local reporting uses downloaded vectors without live tiles.</p>
                 </section>
                 <section class="info-card">
@@ -197,21 +197,76 @@
     </main>
     <dialog id="reporting-guide" aria-labelledby="reporting-title">
         <div class="dialog-heading">
-            <h2 id="reporting-title">Record observations privately</h2>
-            <button id="close-reporting" aria-label="Close reporting guide">×</button>
+            <div><div class="eyebrow">No account required</div><h2 id="reporting-title">Report a civic issue</h2></div>
+            <button id="close-reporting" aria-label="Close reporting form">×</button>
         </div>
-        <p>Actual civic reports, original photographs and precise field records stay on your device. This public site is read-only.</p>
-        <ol class="guide-steps">
-            <li>Run the local CIMUMW60 application using the setup guide.</li>
-            <li>Open the private field workspace and load the published Ward 60 geography.</li>
-            <li>Choose a point, record the condition, and review any image before exporting it for private processing.</li>
-        </ol>
-        <a class="primary link-button" href="https://github.com/nishanthkottapalli/CIMUMW60#local-development" target="_blank" rel="noopener noreferrer">Open local setup guide</a>
+        <p id="intake-status" class="help" role="status"></p>
+        <button id="public-retry-service" class="text-button" type="button">Retry connection</button>
+        <form id="public-report-form">
+            <fieldset>
+                <label>What did you observe?
+                    <select id="public-category" required></select>
+                </label>
+                <button type="button" id="public-pick-location">Choose issue location on map</button>
+                <div class="report-coordinates">
+                    <label>Latitude <input id="public-lat" type="number" step="any" required min="-90" max="90"></label>
+                    <label>Longitude <input id="public-lon" type="number" step="any" required min="-180" max="180"></label>
+                </div>
+                <label>When did you observe it? <input id="public-time" type="datetime-local" required></label>
+                <label>Condition
+                    <select id="public-condition"><option value="present">Observed</option><option value="uncertain">Not sure</option></select>
+                </label>
+                <label>Brief description
+                    <textarea id="public-note" minlength="5" maxlength="1000" rows="3" required placeholder="Describe the condition, not the people involved."></textarea>
+                </label>
+                <label id="public-photo-label">Optional photo (privacy review required)
+                    <input id="public-photo" type="file" accept="image/png,image/jpeg,image/webp">
+                </label>
+                <section id="public-image-editor" hidden>
+                    <p class="help">Your original stays on your device. Crop to the condition and cover faces, number plates, reflections, addresses and other identifying details.</p>
+                    <div class="report-actions">
+                        <button id="public-crop" type="button">Crop</button>
+                        <button id="public-mask" type="button">Opaque mask</button>
+                        <button id="public-reset-masks" type="button">Reset edits</button>
+                        <button id="public-remove-photo" type="button">Remove photo</button>
+                    </div>
+                    <canvas id="public-image-canvas" aria-label="Local photograph editor"></canvas>
+                    <button id="public-prepare-image" type="button">Prepare redacted preview</button>
+                    <img id="public-final-preview" alt="Exact image to be submitted" hidden>
+                    <label class="report-check"><input id="public-image-approved" type="checkbox" disabled> I have checked these exact pixels and removed identifying details.</label>
+                </section>
+                <label class="report-check"><input id="public-privacy-confirm" type="checkbox" required> I am reporting a condition, not identifying or accusing a person. My report and approved derivative go to the private review team. Nothing is automatically published or sent to authorities.</label>
+                <p class="help">No name, email or phone is requested. Network infrastructure may still process your IP address. Do not include personal details or use this form for emergencies.</p>
+            </fieldset>
+            <div class="report-actions">
+                <button type="submit" id="public-submit" class="primary" disabled>Submit anonymously</button>
+                <button type="button" id="public-reset">New / clear report</button>
+            </div>
+        </form>
+        <p id="report-message" role="status"></p>
+        <section id="public-receipt" class="empty-card" hidden>
+            <div>
+                <h3>Private tracking code</h3>
+                <p id="public-receipt-state"></p>
+                <label>Save this code privately. It cannot be recovered without a copy.
+                    <textarea id="public-receipt-code" rows="3" readonly></textarea>
+                </label>
+                <button id="public-copy-code" type="button">Copy code</button>
+            </div>
+        </section>
+        <section class="report-track">
+            <h3>Check a previous report</h3>
+            <form id="public-status-form">
+                <label>Private tracking code <input id="public-status-code" maxlength="101" autocomplete="off" spellcheck="false" required></label>
+                <button type="submit">Check status</button>
+            </form>
+            <p id="public-status-result" role="status"></p>
+        </section>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>Ward 60 · Civic Intelligence Mumbai</span>
-        <span>v0.4.3 · Public geography only · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.5.0 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

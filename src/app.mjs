@@ -50,6 +50,7 @@ import { createReviewController } from "./review-controller.mjs";
 import { syntheticEvidence } from "./synthetic-evidence.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { defaultLayers } from "./map-style.mjs";
+import { importIntake } from "./admin-import.mjs";
 
 let reviewController;
 let demoImage = null;
@@ -676,6 +677,16 @@ function bind() {
     $("zoom-selected").onclick = () => selected && map?.focus(selected);
     $("evaluation").onclick = () => run(() => openWorkspace("evaluation"));
     $("field").disabled = PUBLIC_SITE;
+    $("import-community").onclick = () => run(async () => {
+        requireThat(workspace === "field" && world?.ward && mapMode === "field", "Open private field workspace with geography");
+        const batch = await pickJSON(110 * 1024 * 1024);
+        if (!batch) return;
+        const imported = await importIntake(batch, store, world.ward, events.length);
+        events = imported.events;
+        updateState();
+        show("register");
+        message(imported.imported + " anonymous reports imported as unverified drafts. Review before recording.");
+    });
     $("field").onclick = () => run(() => openWorkspace("field"));
     $("reset-evaluation").onclick = () => run(async() => {
         requireThat(workspace === "evaluation", "Evaluation only");
