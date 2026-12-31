@@ -46,6 +46,9 @@ import {
     loadPublishedBoundary, loadPublishedVectors, boundaryWorld
 } from "./public-geography.mjs";
 
+import { createReviewController } from "./review-controller.mjs";
+
+let reviewController;
 let mapMode = "synthetic";
 let publicBoundary = null;
 let publicVectors = null;
@@ -110,6 +113,7 @@ function updateState() {
     state = replay(events, workspace);
     renderRegister();
     renderAnalytics();
+    reviewController?.render();
     pins();
 }
 async function append(type, payload) {
@@ -472,6 +476,22 @@ async function openCase(id) {
             req.package_id = p.package_id;
             download(req, p.package_id + ".processing-request.json");
         }));
+        if (!PUBLIC_SITE && r.category === "R01") {
+            for (const approved of a) {
+                body.append(button("Label approved derivative for training " +
+                    approved.package_id.slice(0, 8), () => reviewController.openTraining(approved)));
+                if (state.trainingApprovals.some(item => item.package_id === approved.package_id)) {
+                    body.append(button("Revoke local training approval " +
+                        approved.package_id.slice(0, 8), async () => {
+                        if (!confirm("Revoke future local training exports? Already exported copies are not deleted.")) return;
+                        await append("training_revocation", {
+                            package_id: approved.package_id, reason: "Operator revoked permission"
+                        });
+                        await openCase(r.id);
+                    }));
+                }
+            }
+        }
     } const rev = state.reviews.filter(x => x.issue_id === id);
     if (rev.length) {
         body.append(el("h3", "Human review history"));
@@ -570,73 +590,6 @@ async function pickJSON(max = 140 * 1024 * 1024) {
         };
         f.click();
     });
-}
-let correction = null, reviewStart = null;
-async function importResult() {
-    const r = await pickJSON(8 * 1024 * 1024);
-    if (!r) return;
-    const a = state.approvals.find(x => x.package_id === r.package_id);
-    resultMatches(r, a || {});
-    const b = await imageBitmap(await store.image(a.image_sha256));
-    resultContext = {
-        r,
-        a,
-        b
-    };
-    correction = null;
-    $("review-reason").value = "";
-    $("correct-category").value = a.category;
-    $("decision").value = "";
-    $("machine-output").textContent = JSON.stringify(r, null, 2);
-    $("review-image").hidden = true;
-    const c = $("annotation"), s = Math.min(1, 900 / b.width, 600 / b.height);
-    c.width = Math.round(b.width * s);
-    c.height = Math.round(b.height * s);
-    drawReview();
-    $("review-dialog").showModal();
-}
-function drawReview() {
-    const {
-        r,
-        b
-    } = resultContext, c = $("annotation"), ctx = c.getContext("2d");
-    ctx.drawImage(b, 0, 0, c.width, c.height);
-    ctx.strokeStyle = "#60dfc5";
-    ctx.lineWidth = 2;
-    for (const s of r.suggestions) {
-        if (Array.isArray(s.bbox) && s.bbox.length === 4 && s.bbox.every(x => Number.isFinite(x) && x >= 0 && x <= 1)) {
-            const [x, y, x2, y2] = s.bbox;
-            ctx.strokeRect(x * c.width, y * c.height, (x2 - x) * c.width, (y2 - y) * c.height);
-        }
-    } if (correction) {
-        ctx.strokeStyle = "#ffc777";
-        const [x, y, x2, y2] = correction;
-        ctx.strokeRect(x * c.width, y * c.height, (x2 - x) * c.width, (y2 - y) * c.height);
-    }
-}
-function reviewPoint(e) {
-    const c = $("annotation"), r = c.getBoundingClientRect();
-    return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))];
-}
-async function saveReview() {
-    requireThat($("decision").value, "Choose an explicit review decision");
-    const {
-        r,
-        a,
-        b
-    } = resultContext;
-    await append("evidence_review", {
-        issue_id: a.issue_id,
-        result: r,
-        decision: $("decision").value,
-        reason: $("review-reason").value,
-        corrected_category: $("correct-category").value,
-        corrected_bbox: correction
-    });
-    $("review-dialog").close();
-    b.close();
-    resultContext = null;
-    message("Human decision recorded separately. Civic state unchanged.");
 }
 function bind() {
     const categories = TAXONOMY.map(c => [c.id, c.id + " — " + c.name]), states = STATES.map(s => [s, s]);
@@ -789,10 +742,11 @@ function bind() {
     $("approve-export").onclick = () => run(approveExport);
     $("import-result").disabled = PUBLIC_SITE;
     $("export-pending").disabled = PUBLIC_SITE;
-    $("import-result").onclick = () => run(importResult);
+
     $("export-pending").onclick = () => run(async () => {
         requireThat(!PUBLIC_SITE, "Approved evidence export is local-only");
-        const reviewed = new Set(state.reviews.map(item => item.result.package_id));
+        const reviewed = new Set([...state.reviews.map(item => item.result.package_id),
+            ...(state.processingResults || []).map(item => item.result.package_id)]);
         const pending = state.approvals.filter(item => !reviewed.has(item.package_id));
         requireThat(pending.length > 0, "No approved unreviewed requests");
         requireThat(pending.length <= 100, "Export smaller approved batches");
@@ -809,19 +763,6 @@ function bind() {
         download({ schema: "cimumw60.request-batch.v1", requests }, "approved.processing-batch.json");
         message("Approved pending request batch exported. Use private MLOps or local processing.");
     });
-    $("save-review").onclick = () => run(saveReview);
-    const rc = $("annotation");
-    rc.onpointerdown = e => {
-        reviewStart = reviewPoint(e);
-        rc.setPointerCapture(e.pointerId);
-    };
-    rc.onpointerup = e => {
-        if (!reviewStart) return;
-        const a = reviewStart, b = reviewPoint(e);
-        reviewStart = null;
-        correction = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
-        drawReview();
-    };
     $("privacy-dialog").addEventListener("close", () => {
         if (original) {
             original.bitmap.close();
@@ -829,12 +770,14 @@ function bind() {
             editing = null;
         }
     });
-    $("review-dialog").addEventListener("close", () => {
-        if (resultContext) {
-            resultContext.b.close();
-            resultContext = null;
-        }
+    reviewController = createReviewController({
+        publicSite: PUBLIC_SITE,
+        getState: () => state,
+        getStore: () => store,
+        getWorkspace: () => workspace,
+        append, run, pickJSON, download, message
     });
+    reviewController.bind();
 }
 async function init() {
     bind();
@@ -851,6 +794,7 @@ async function init() {
         $("workspace-note").textContent = "Browser file storage is unavailable.";
         renderRegister();
         renderAnalytics();
+        reviewController?.render();
         for (const id of ["demo-map", "evaluation", "reset-evaluation", "backup",
             "restore", "inspection", "new-report", "import-result", "export-pending"]) {
             $(id).disabled = true;

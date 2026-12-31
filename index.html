@@ -66,7 +66,7 @@
             <section id="view-register" class="view" hidden>
                 <div class="section-heading">
                     <h2>Issue register</h2>
-                    <button id="import-result">Import ML result</button>
+                    <button id="import-result">Import ML results / batch</button>
                     <button id="export-pending">Export approved pending requests</button>
                 </div>
                 <label>Search 
@@ -78,6 +78,8 @@
                     <select id="filter-status" aria-label="Filter status">
                     </select>
                 </div>
+                <h3>Processing review queue</h3>
+                <div id="review-queue"></div>
                 <div id="register">
                 </div>
             </section>
@@ -124,6 +126,7 @@
                 </div>
                 <p>Backups contain precise locations and originals; do not commit or publish them. The public site cannot open a field workspace.</p>
                 <h3>Processing</h3>
+                <button id="export-training">Export separately approved training examples</button>
                 <p>Only approved, metadata-stripped image crops may be sent to the private MLOps repository. Originals stay in OPFS. Download requests and upload using your authenticated Git client. Never upload them to the public application repository.</p>
                 <p id="offline">
                 </p>
@@ -222,29 +225,57 @@
                 <h2>Evidence review</h2>
                 <button data-close="review-dialog">Close</button>
             </div>
-            <img id="review-image" alt="Approved derivative">
-            <canvas id="annotation" aria-label="Detection annotations and correction">
-            </canvas>
-            <pre id="machine-output">
-            </pre>
-            <p>AI output is not a civic finding. Draw a corrected box on the annotation canvas if needed.</p>
-            <label>Decision 
+            <p id="review-progress"></p>
+            <label>Suggestion <select id="suggestion-index"></select></label>
+            <canvas id="annotation" aria-label="Approved image and candidate boxes"></canvas>
+            <div id="duplicate-preview"></div>
+            <pre id="machine-output"></pre>
+            <p>Draw a corrected box if needed. AI output is not a civic finding.</p>
+            <label>Decision
                 <select id="decision">
-                    <option value="" selected>Choose a review decision</option><option value="accepted">Accept suggestion</option>
-                    <option value="corrected">Correct suggestion</option>
-                    <option value="rejected">Reject suggestion</option>
+                    <option value="">Choose a decision</option>
+                    <option value="accepted">Accept</option>
+                    <option value="corrected">Correct</option>
+                    <option value="rejected">Reject</option>
                     <option value="inconclusive">Inconclusive</option>
                 </select>
             </label>
-            <label>Corrected category 
-                <select id="correct-category">
+            <label>Corrected category <select id="correct-category"></select></label>
+            <label id="relationship-label" hidden>Relationship
+                <select id="relationship">
+                    <option value="">Choose relationship</option>
+                    <option value="same_image">Duplicate image</option>
+                    <option value="same_issue_followup">Same physical issue, new observation</option>
+                    <option value="different_issue">Different issue</option>
+                    <option value="uncertain">Uncertain</option>
                 </select>
             </label>
-            <label>Reason 
-                <textarea id="review-reason" maxlength="1000" required>
-                </textarea>
+            <label>Reason <textarea id="review-reason" maxlength="1000"></textarea></label>
+            <div class="actions">
+                <button id="save-suggestion">Record this suggestion decision</button>
+                <button id="save-review" class="primary" disabled>Save complete human review</button>
+            </div>
+        </dialog>
+        <dialog id="training-dialog">
+            <div class="section-heading">
+                <h2>Separate training-data approval</h2>
+                <button data-close="training-dialog">Close</button>
+            </div>
+            <p>Inspect this approved derivative again. Draw all visible pothole boxes, or explicitly label a negative example. Do not include identifiable people or vehicles.</p>
+            <canvas id="training-canvas" aria-label="Manual pothole annotation"></canvas>
+            <p id="training-count"></p>
+            <button id="undo-training-box">Undo last box</button>
+            <label>Training label
+                <select id="training-label">
+                    <option value="">Choose</option>
+                    <option value="positive">Positive — labelled potholes</option>
+                    <option value="negative">Negative — no pothole</option>
+                </select>
             </label>
-            <button id="save-review" class="primary">Record human decision</button>
+            <label>Non-identifying capture-group ID <input id="training-group" maxlength="64" placeholder="capture-a7f2"></label>
+            <label>Reviewed licence / permission <input id="training-licence" maxlength="200"></label>
+            <label class="check"><input id="training-consent" type="checkbox"> I separately approve these exact pixels and annotations for private model training.</label>
+            <button id="save-training" class="primary">Save training approval</button>
         </dialog>
         <input id="file-picker" type="file" accept=".json,application/json" hidden>
         <footer>Observation ≠ offence. No automatic merges or closures. Local files are not encrypted by this app.</footer>

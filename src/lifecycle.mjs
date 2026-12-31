@@ -4,6 +4,8 @@ import {
     resultMatches, str, validBox
 } from "./validation.mjs";
 
+import { importResults, validateSuggestionDecisions, recordTrainingApproval, revokeTrainingApproval } from "./review-model.mjs";
+
 export const STATES = [
     "draft", "recorded", "under_observation", "unresolved",
     "resolved", "verified", "reopened", "duplicate", "dismissed"
@@ -147,6 +149,8 @@ export function replay(events, workspace) {
     const inspections = [];
     const reviews = [];
     const approvals = [];
+    const processingResults = [];
+    const training = new Map();
 
     for (const [index, event] of events.entries()) {
         requireThat(
@@ -199,9 +203,26 @@ export function replay(events, workspace) {
                 approvals.push({ ...payload, at: event.at });
                 break;
 
+            case "processing_import":
+                importResults(payload, approvals, processingResults, event.at);
+                break;
+
             case "evidence_review":
                 reviewEvidence(payload, approvals);
+                if (payload.result_id) {
+                    const entry = processingResults.find(item => item.id === payload.result_id);
+                    requireThat(!reviews.some(item => item.result_id === payload.result_id), "Result already reviewed");
+                    validateSuggestionDecisions(payload, entry);
+                }
                 reviews.push({ ...payload, at: event.at });
+                break;
+
+            case "training_approval":
+                recordTrainingApproval(payload, approvals, training, event.at);
+                break;
+
+            case "training_revocation":
+                revokeTrainingApproval(payload, training);
                 break;
 
             default:
@@ -209,5 +230,6 @@ export function replay(events, workspace) {
         }
     }
 
-    return { records: [...records.values()], inspections, approvals, reviews };
+    return { records: [...records.values()], inspections, approvals, reviews,
+        processingResults, trainingApprovals: [...training.values()] };
 }
