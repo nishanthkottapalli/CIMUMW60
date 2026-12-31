@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "package_id",
+    "image_sha256",
+    "category",
+    "status",
+    "suggestions",
+    "pipeline_version"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cimumw60.result.v1"
+    },
+    "package_id": {
+      "type": "string"
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "category": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "processed",
+        "partial",
+        "failed"
+      ]
+    },
+    "pipeline_version": {
+      "type": "string"
+    },
+    "suggestions": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

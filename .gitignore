@@ -1,0 +1,10 @@
+node_modules/
+vendor/
+_site/
+private-local/
+data/geography/
+*.observation-backup.json
+*.processing-request.json
+*.processing-result.json
+__pycache__/
+.env*

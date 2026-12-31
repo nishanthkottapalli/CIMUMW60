@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Minimised CIMUMW60 processing request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "package_id",
+    "category",
+    "image_sha256",
+    "mime",
+    "image_base64",
+    "privacy_approved",
+    "synthetic"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cimumw60.request.v1"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9-]{36}$"
+    },
+    "category": {
+      "enum": [
+        "S02",
+        "S03",
+        "S04",
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06"
+      ]
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "mime": {
+      "const": "image/png"
+    },
+    "image_base64": {
+      "type": "string",
+      "maxLength": 11184812
+    },
+    "privacy_approved": {
+      "const": true
+    },
+    "synthetic": {
+      "type": "boolean"
+    }
+  }
+}
