@@ -7,7 +7,7 @@ import { SOURCE_REVISION } from "../src/public-geography.mjs";
 const allowed = new Set([
     ".nojekyll", "index.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
-    "src/public-app.mjs", "src/public-report.mjs", "src/image-editor.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/leaflet-map.mjs",
+    "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/leaflet-map.mjs",
     "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
     "src/map-navigation.mjs", "src/geography.mjs", "src/public-geography.mjs",
     "src/taxonomy.mjs", "src/validation.mjs",

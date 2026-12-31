@@ -1,7 +1,7 @@
 name: Civic application CI and Pages
 on:
   push:
-    branches: [main]
+    branches: [main, v0.5.1-google-intake]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -46,22 +46,21 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm test
-      - run: npm run build
+      - run: npm run build:google
       - run: npx playwright install --with-deps chromium
-      - run: npm run browser
-      - run: node tests/evidence-browser.mjs
       - name: Verify published boundary and require public OSM snapshot
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: node scripts/prepare-public-osm.mjs --require-vectors
       - name: Build public site with configured intake endpoint
         env:
-          CIMUMW60_INTAKE_URL: ${{ vars.CIMUMW60_INTAKE_URL }}
+          CIMUMW60_GOOGLE_WEBAPP_URL: ${{ vars.CIMUMW60_GOOGLE_WEBAPP_URL }}
         run: npm run build:pages
       - name: Verify public build and required geography
         env:
           REQUIRE_PUBLIC_GEOGRAPHY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && '1' || '0' }}
         run: node scripts/verify-pages.mjs
       - run: node tests/public-browser.mjs
+      - run: node tests/google-browser.mjs
       - name: Package read-only public map
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa

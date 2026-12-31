@@ -1,0 +1,7 @@
+# Managed Google intake (v0.5.1 candidate)
+
+This public project contains only the anonymous reporting/receipt/board RPCs. It must execute as a dedicated project-controlled Google account. Internal admin tooling belongs to CIMUMW60-MLOps, not this script project.
+
+Run npm run build:google to generate the Google Apps Script source in build/google. Use a standalone Apps Script project and copy the generated files (or push using clasp authenticated as the dedicated owner). Configure script properties REGISTER_ID, INTAKE_FOLDER_ID, BOUNDARY_FILE_ID and BOUNDARY_SHA256 from the private team's initialisation command. Keep INTAKE_OPEN=false during setup; DAILY_LIMIT defaults to 50 (max 100). Deploy as web app, execute as the deploying owner, anonymous access only if permitted by the account. Use the /exec URL; never publish a /dev URL or credentials. Test in a signed-out browser before enabling intake.
+
+The script cannot send mail, mutate reviews/cases or expose raw reports. The admin CLI creates private Drive resources and uses the team member's own OAuth account. LockService protects the intake writer; pending rows recover from interrupted Drive/Sheets writes on an identical retry. Sheets and Drive do not provide a single distributed transaction. Global daily caps are not a substitute for abuse monitoring or a real human challenge. PNG structure and CRC are screened; full pixel decode and human review occur privately. This is a deployable source candidate, not an authorised live Google deployment.

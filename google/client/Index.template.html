@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <base target="_top">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CIMUMW60 — Civic reporting</title>
+    <style>/* LEAFLET_CSS */</style>
+    <style>/* CLIENT_CSS */</style>
+</head>
+<body>
+    <header>
+        <a class="brand" href="https://nishanthkottapalli.github.io/CIMUMW60/">CIMUMW60</a>
+        <span>Mumbai · Ward 60</span>
+        <a href="https://nishanthkottapalli.github.io/CIMUMW60/">Map &amp; civic information</a>
+    </header>
+    <main>
+        <section class="intro">
+            <p class="eyebrow">Citizens' reporting website</p>
+            <h1>Report a problem.<br>Help improve your street.</h1>
+            <p>No app. No login. No name or phone number.</p>
+            <p id="service-status" class="notice" role="status">Connecting to reporting service…</p>
+            <button type="button" class="secondary" id="retry-config">Retry connection</button>
+        </section>
+        <form id="report-form">
+            <fieldset id="report-fields" disabled>
+                <section class="step">
+                    <h2><span>1</span> Pick the issue</h2>
+                    <div id="category-groups" class="categories"></div>
+                    <p id="category-selection" class="help">Select one of the 21 categories.</p>
+                    <div id="extra-fields"></div>
+                </section>
+                <section class="step">
+                    <h2><span>2</span> Add evidence</h2>
+                    <p class="help" id="photo-policy">A photograph is optional. Do not photograph people, faces, number plates or private details. Never enter a site or confront anyone.</p>
+                    <div id="photo-controls">
+                        <label>Take or choose a photograph
+                            <input type="file" id="photo" accept="image/png,image/jpeg,image/webp">
+                        </label>
+                        <div id="image-editor" hidden>
+                            <div class="actions">
+                                <button type="button" id="crop" class="secondary">Crop</button>
+                                <button type="button" id="mask" class="secondary">Mask details</button>
+                                <button type="button" id="undo" class="secondary">Reset</button>
+                                <button type="button" id="remove" class="secondary">Remove photo</button>
+                            </div>
+                            <canvas id="image-canvas" aria-label="Photo editor; drag a rectangle to crop or mask"></canvas>
+                            <button type="button" id="preview">Prepare private derivative</button>
+                            <img id="final-preview" alt="Exact redacted image to submit" hidden>
+                            <label class="check"><input type="checkbox" id="image-approved" disabled> I have inspected the final image. It contains no identifying details.</label>
+                        </div>
+                    </div>
+                    <label>Describe what you observed
+                        <textarea id="note" rows="3" minlength="5" maxlength="1000" required placeholder="Describe the condition, not the people involved."></textarea>
+                    </label>
+                    <label>When did you observe it? <input id="observed" type="datetime-local" required></label>
+                    <label>Condition
+                        <select id="condition"><option value="present">Observed</option><option value="uncertain">Not sure</option></select>
+                    </label>
+                </section>
+                <section class="step">
+                    <h2><span>3</span> Pin the location and send</h2>
+                    <p class="help">Tap the location of the problem, not your home. The approximate ward outline helps you choose. The server independently checks membership.</p>
+                    <div class="actions">
+                        <button id="locate" type="button" class="secondary">Use my location</button>
+                        <button id="tiles" type="button" class="secondary">Show street tiles</button>
+                        <button id="fit" type="button" class="secondary">Fit Ward 60</button>
+                    </div>
+                    <div id="map" aria-label="Select an issue location on the map"></div>
+                    <p id="map-status" class="help">Map loads from the public electoral source.</p>
+                    <p class="help">Street tiles send the visible map area to OpenStreetMap. GPS is optional and requested only when you press the location button.</p>
+                    <div class="coordinates">
+                        <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" required></label>
+                        <label>Longitude <input id="lon" type="number" min="-180" max="180" step="any" required></label>
+                    </div>
+                    <label class="check"><input type="checkbox" id="privacy" required> I confirm the report describes a condition and contains no names, contact information or identifying imagery. My report goes privately to the review team. Nothing is automatically published or sent to an authority.</label>
+                    <p class="help">The service does not ask who you are. Hosting providers may process network metadata. This is not an emergency service.</p>
+                </section>
+            </fieldset>
+            <div class="actions">
+                <button type="submit" id="send" disabled>Send anonymously</button>
+                <button type="button" id="clear-report" class="secondary">New / clear report</button>
+            </div>
+        </form>
+        <p id="message" role="status"></p>
+        <section id="receipt" class="step" hidden>
+            <h2>Private tracking code</h2>
+            <p id="receipt-status"></p>
+            <label>Save the complete code. We cannot recover a lost secret.
+                <textarea id="receipt-code" rows="3" readonly></textarea>
+            </label>
+            <button id="copy-code" type="button">Copy tracking code</button>
+        </section>
+        <section class="step">
+            <h2>Check a previous report</h2>
+            <form id="lookup-form">
+                <label>Private tracking code <input id="lookup-code" autocomplete="off" spellcheck="false" required maxlength="101"></label>
+                <button type="submit">Check status</button>
+            </form>
+            <p id="lookup-result" role="status"></p>
+        </section>
+    </main>
+    <footer>CIMUMW60 · Public reporting · v0.5.1</footer>
+    <script>/* LEAFLET_JS */</script>
+    <script>/* SHARED_EDITOR_JS */</script>
+    <script>/* REPORT_CLIENT_JS */</script>
+</body>
+</html>
