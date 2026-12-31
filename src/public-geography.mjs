@@ -204,6 +204,7 @@ export async function loadPublishedSnapshot({ offlineOnly = false, refresh = fal
     if (!refresh && previous && Date.now() - previous.at < 5 * 60 * 1000) {
         return previous;
     }
+    const errors = [];
     for (const source of sources) {
         try {
             const manifest = await fetchJSON(new URL("manifest.json", source), {}, 1024 * 1024);
@@ -212,12 +213,12 @@ export async function loadPublishedSnapshot({ offlineOnly = false, refresh = fal
             const snapshot = await verifySnapshot({ manifest, osm, at: Date.now() });
             await save(SNAPSHOT_KEY, snapshot);
             return snapshot;
-        } catch {
-            // Try the next authorised public source or last verified cache.
+        } catch (error) {
+            errors.push(error.message);
         }
     }
     if (previous) return previous;
-    throw Error("No verified OSM snapshot available");
+    throw Error("No verified OSM snapshot available: " + errors.join("; "));
 }
 
 export function snapshotWorld(snapshot, boundary = null) {

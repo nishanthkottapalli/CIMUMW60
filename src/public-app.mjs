@@ -218,7 +218,7 @@ async function loadMap() {
             ? Promise.resolve(state.boundary)
             : loadPublishedBoundary({ offlineOnly }).catch(() => null);
         const snapshotTask = loadPublishedSnapshot({ offlineOnly, refresh: true })
-            .catch(() => null);
+            .catch(error => { console.warn("OSM acquisition:", error.message); return null; });
 
         const snapshot = await snapshotTask;
         if (snapshot) {

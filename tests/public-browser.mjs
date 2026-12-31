@@ -70,6 +70,9 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    page.on("console", entry => {
+        if (entry.type() === "warning" || entry.type() === "error") console.log("Public browser:", entry.text());
+    });
     await page.goto(base);
     await page.waitForFunction(() =>
         document.querySelector("#engine").textContent.includes("Leaflet") &&
@@ -106,7 +109,7 @@ try {
     assert.equal(await page.locator("#map-selection-summary").isVisible(), false);
 
     if (verifiedSnapshot) {
-        assert.equal(await page.locator("#mode3d").isEnabled(), true);
+        assert.equal(await page.locator("#mode3d").isEnabled(), true, await page.locator("#geo-label").textContent());
         await page.locator("#mode3d").click();
         await page.waitForFunction(() =>
             document.querySelector("#engine").textContent.includes("Three.js") &&

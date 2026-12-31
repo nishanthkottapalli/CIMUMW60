@@ -185,7 +185,12 @@ export function parseOSM(raw, ward) {
         } else if (e.type === "way" && Array.isArray(e.nodes)) ws.set(e.id, e);
         else if (e.type === "relation" && Array.isArray(e.members)) rs.push(e);
     }
-    const features = [], consumed = new Set(), box = buffered(ward), coords = ids => ids.map(id => {
+    const features = [];
+    const consumed = new Set();
+    // A real public extract may be available before the electoral polygon.
+    // Its verified bounding box is a filter, never a substitute ward boundary.
+    const box = Array.isArray(ward) ? ward : buffered(ward);
+    const coords = ids => ids.map(id => {
         requireThat(ns.has(id), "Missing OSM node");
         return ns.get(id).p;
     });
