@@ -131,6 +131,7 @@ function selectPoint(point, feature) {
 }
 
 function updateControls() {
+    $("page-map").setAttribute("aria-busy", String(state.loading));
     $("mode2d").setAttribute("aria-pressed", String(state.mode === "2d"));
     $("mode3d").setAttribute("aria-pressed", String(state.mode === "3d"));
     $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
@@ -227,7 +228,10 @@ async function loadMap() {
             state.needsBoundary = !state.world.ward;
             await renderMap(true);
             if (!state.boundary) state.map.fit();
-            describeMap();
+            $("geo-label").textContent = state.world.ward
+                ? "Ward 60 · OSM vectors"
+                : "Ward 60 area · OSM vectors · checking electoral outline";
+            status(state.boundary ? "Preparing map controls" : "Roads and buildings ready · checking ward outline", true);
             renderLayers();
             renderData();
             searchPlaces();

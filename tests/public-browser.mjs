@@ -73,7 +73,8 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
     await page.goto(base);
     await page.waitForFunction(() =>
         document.querySelector("#engine").textContent.includes("Leaflet") &&
-        document.querySelector("#map-loading").hidden
+        document.querySelector("#map-loading").hidden &&
+        document.querySelector("#page-map").getAttribute("aria-busy") === "false"
     );
     return { context, page, errors };
 }
