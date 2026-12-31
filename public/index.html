@@ -87,6 +87,8 @@
                             <button id="mode3d" aria-pressed="false" disabled>3D</button>
                         </div>
                         <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
+                        <button id="map-search-shortcut" class="quiet-button mobile-shortcut" type="button">Search</button>
+                        <button id="map-layer-shortcut" class="quiet-button mobile-shortcut" type="button">Layers</button>
                         <button id="osm-tiles" class="quiet-button" type="button">Street basemap</button>
                         <button id="load-vectors" class="quiet-button" type="button" hidden>Retry map data</button>
                     </div>
@@ -114,6 +116,13 @@
                             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
                             <span id="tile-credit" hidden> · OpenFreeMap / OpenMapTiles</span>
                         </div>
+                    </div>
+                    <div class="map-selection-summary" id="map-selection-summary" hidden>
+                        <div>
+                            <strong id="map-selection-name"></strong>
+                            <small id="map-selection-location"></small>
+                        </div>
+                        <button id="map-inspect-selection" class="secondary" type="button">Details</button>
                     </div>
                     <div class="map-bottom">
                         <div>

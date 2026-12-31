@@ -73,3 +73,23 @@ Only generated synthetic data is passed in these tests.
 The public map uses actual OSM-derived vectors, but the public issue fixtures
 remain simulated and are never superimposed on the real ward. The pinned
 publisher boundary is approximate and has no confirmed redistribution licence.
+
+## v0.4.2 — public and private UI separation
+
+The public build uses public/index.html, styles/public.css and
+src/public-app.mjs. It does not load or publish test fixtures, private file
+persistence, report creation or review controllers. Its civic publication
+manifest is explicitly empty until consented records are reviewed.
+
+Shared GIS modules:
+- map-camera.mjs — pure metre-based camera math, zoom and scale.
+- map-style.mjs — layer names, colours and mapped feature labels.
+- leaflet-map.mjs — 2D renderer and shared control interface.
+- three-map.mjs — 3D geometry batches, hit testing and touch gestures.
+- map-navigation.mjs — accessible map navigation UI.
+
+The 3D renderer groups geometry in 180-metre spatial cells by layer. It
+retains feature identity per face range for map inspection. Both engines
+provide getView, setView, fit, zoom, focus, setLayers and setSelection.
+3D additionally supports rotate, north and tilt. Public search uses only
+the loaded OSM tags. Layer filters and selection never transmit a query.

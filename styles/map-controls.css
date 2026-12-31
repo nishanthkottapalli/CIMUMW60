@@ -14,6 +14,15 @@
     height: 100%;
     background: #dce4e0;
 }
+/* The WebGL backing buffer is device-pixel scaled; its CSS size is not. */
+.map-stage #map > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.map-stage #map {
+    overflow: hidden;
+}
 .map-navigation {
     position: absolute;
     right: 12px;

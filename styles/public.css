@@ -207,3 +207,25 @@ dialog::backdrop { background: #132b30a8; }
     .footer { padding: 8px 12px 18px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* Selection stays visible on mobile without forcing the user away from the map. */
+.mobile-shortcut { display: none; }
+.map-selection-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--surface);
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+}
+.map-selection-summary strong, .map-selection-summary small { display: block; }
+.map-selection-summary strong { font-size: 13px; overflow-wrap: anywhere; }
+.map-selection-summary small { color: var(--muted); font-size: 11px; }
+.map-selection-summary button { min-height: 38px; }
+@media (max-width: 700px) {
+    .mobile-shortcut { display: inline-block; min-height: 40px; }
+    .map-toolbar-status { order: 8; }
+    .map-selection-summary { padding: 7px 10px; }
+    .map-navigation button { width: 44px; min-height: 44px; }
+}

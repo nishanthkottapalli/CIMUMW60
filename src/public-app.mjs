@@ -93,6 +93,7 @@ function clearSelection() {
     );
     $("selection-actions").hidden = true;
     $("clear-selection").hidden = true;
+    $("map-selection-summary").hidden = true;
 }
 
 function selectPoint(point, feature) {
@@ -121,6 +122,10 @@ function selectPoint(point, feature) {
     $("selection-info").replaceChildren(detail);
     $("selection-actions").hidden = false;
     $("clear-selection").hidden = false;
+    $("map-selection-name").textContent = feature ? featureName(feature) : "Selected map point";
+    $("map-selection-location").textContent = point[1].toFixed(5) + ", " + point[0].toFixed(5) +
+        (inside === "inside" ? " · within ward" : inside === "outside" ? " · outside ward" : "");
+    $("map-selection-summary").hidden = false;
 }
 
 function updateControls() {
@@ -178,13 +183,14 @@ async function loadMap() {
         }
 
         status("Loading the Ward 60 boundary", true);
-        state.boundary = state.boundary || await loadPublishedBoundary();
+        const offlineOnly = !navigator.onLine;
+        state.boundary = state.boundary || await loadPublishedBoundary({ offlineOnly });
         state.world = boundaryWorld(state.boundary);
         $("geo-label").textContent = "2025 electoral boundary · approximate";
         await renderMap();
 
         status("Loading roads and building footprints", true);
-        const geography = await loadPublishedVectors(state.boundary);
+        const geography = await loadPublishedVectors(state.boundary, { offlineOnly });
         state.world = buildWorld(geography);
         // Vector rendering is the default once the real data has loaded.
         state.onlineTiles = false;
@@ -341,6 +347,17 @@ function bind() {
         renderLayers();
     };
     $("clear-selection").onclick = clearSelection;
+    $("map-search-shortcut").onclick = () => {
+        $("place-search").scrollIntoView({ block: "center" });
+        $("place-search").focus({ preventScroll: true });
+    };
+    $("map-layer-shortcut").onclick = () => {
+        const details = document.querySelector(".layers-section");
+        details.open = true;
+        details.scrollIntoView({ block: "start" });
+    };
+    $("map-inspect-selection").onclick = () =>
+        $("selection-info").scrollIntoView({ block: "center" });
     $("zoom-selected").onclick = () => state.selection && state.map?.focus(state.selection);
     $("copy-coordinates").onclick = async () => {
         if (!state.selection) return;

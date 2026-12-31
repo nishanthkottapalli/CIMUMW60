@@ -75,6 +75,12 @@ try {
     await page.locator("#map-zoom-in").click();
     await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) < previous, before);
     await page.locator("#map-fit").click();
+    const stage = await page.locator("#map").boundingBox();
+    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+    await page.locator("#map-selection-summary").waitFor({ state: "visible" });
+    assert.match(await page.locator("#map-selection-location").textContent(), /\d+\.\d+/);
+    await page.locator("#clear-selection").click();
+    assert.equal(await page.locator("#map-selection-summary").isVisible(), false);
 
     if (verifiedSnapshot) {
         assert.equal(await page.locator("#mode3d").isEnabled(), true);
@@ -123,6 +129,18 @@ try {
     assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);
     for (const forbidden of ["data/issues.json", "data/chronology.json", "src/fixtures.mjs", "src/app.mjs"]) {
         assert.equal((await context.request.get(base + forbidden)).status(), 404);
+    }
+    if (verifiedSnapshot) {
+        await page.locator('[data-page="map"]').click();
+        await page.evaluate(() => navigator.serviceWorker.ready);
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+        await context.setOffline(true);
+        await page.reload();
+        await page.waitForFunction(() =>
+            document.querySelector("#map-toolbar-status").textContent === "Map ready" &&
+            document.querySelector("#mode3d").disabled === false, {}, { timeout: 60000 });
+        await context.setOffline(false);
+        console.log("Public map reopens with cached real boundary and vector data offline.");
     }
     assert.deepEqual(errors, []);
     await context.close();

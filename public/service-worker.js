@@ -1,5 +1,5 @@
 /** The public shell has no reporting fixtures or private application data. */
-const CACHE = "cimumw60-pages-v042-1";
+const CACHE = "cimumw60-pages-v042-2";
 const SHELL = [
     "./", "./index.html", "./styles/public.css", "./styles/map-controls.css",
     "./manifest.webmanifest", "./assets/icon.svg",
