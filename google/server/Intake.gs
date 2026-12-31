@@ -4,7 +4,8 @@
 
 function doGet(event) {
     // Do not interpolate arbitrary URL parameters or expose Drive/Sheet IDs.
-    return HtmlService.createHtmlOutputFromFile("Index")
+    const view = event && event.parameter && event.parameter.view === "board" ? "Board" : "Index";
+    return HtmlService.createHtmlOutputFromFile(view)
         .setTitle("CIMUMW60 — Report a civic issue")
         .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
@@ -61,7 +62,7 @@ function getConfig() {
         return {
             accepting:config.open,
             categories:CATEGORIES_.map(c => ({id:c.id,name:c.name,group:c.group,fields:c.fields,media:c.media})),
-            boundary:boundary_(config),
+            boundary_ready:!!boundary_(config),
             max_image_bytes:MAX_IMAGE_
         };
     });

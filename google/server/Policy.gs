@@ -209,7 +209,7 @@ function safeBoard_(value) {
     insist_(exactKeys_(value, ["schema","state","updated_at","observations"]) &&
         value.schema === "cimumw60.publication.v2" &&
         ["not_published","published"].includes(value.state) &&
-        Array.isArray(value.observations) && value.observations.length <= 250 &&
+        Array.isArray(value.observations) && value.observations.length <= 150 &&
         typeof value.updated_at === "string", "Invalid publication");
     const ids = new Set();
     const observations = value.observations.map(item => {
