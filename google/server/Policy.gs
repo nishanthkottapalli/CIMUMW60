@@ -169,8 +169,8 @@ function png_(bytes) {
 function validateReport_(value, feature) {
     insist_(exactKeys_(value, ["schema","report_id","receipt_secret","category","location",
         "observed_at","condition","note","fields","image","privacy_confirmed"]), "Unexpected report fields");
-    insist_(value.schema === "cimumw60.public-report.v2" && UUID_.test(value.report_id) &&
-        HASH_.test(value.receipt_secret), "Invalid receipt");
+    insist_(value.schema === "cimumw60.public-report.v2" && typeof value.report_id === "string" && UUID_.test(value.report_id) &&
+        typeof value.receipt_secret === "string" && HASH_.test(value.receipt_secret), "Invalid receipt");
     const category = CATEGORIES_.find(item => item.id === value.category);
     insist_(category, "Choose an issue category");
     insist_(withinWard_(value.location, feature), "Choose an issue within the approximate Ward 60 boundary");
@@ -218,6 +218,7 @@ function safeBoard_(value) {
             CATEGORIES_.some(c => c.id === item.category) && PUBLIC_STATES_.includes(item.status) &&
             /^\d{4}-\d{2}-\d{2}$/.test(item.reported_on) &&
             /^\d{4}-\d{2}-\d{2}$/.test(item.updated_on), "Invalid approved public case");
+        insist_(!/\d{1,3}\.\d{3,}/.test(item.place), "No precise coordinates in public labels");
         ids.add(item.case_id);
         return {
             case_id:item.case_id,category:item.category,

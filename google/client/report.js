@@ -89,8 +89,12 @@
             section.append(title,row);$("category-groups").append(section);
         }
         if (category) {
+            const values = Object.fromEntries([...document.querySelectorAll("[data-field]")].map(input=>[input.dataset.field,input.value]));
             const replacement = config.categories.find(item => item.id === category.id);
-            if (replacement) selectCategory(replacement);
+            if (replacement) {
+                selectCategory(replacement);
+                document.querySelectorAll("[data-field]").forEach(input=>input.value=values[input.dataset.field]||"");
+            }
         }
     }
 

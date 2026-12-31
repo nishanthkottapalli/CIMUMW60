@@ -27,7 +27,6 @@ const state = {
 };
 const navigation = createMapNavigation(() => state.map);
 let toastTimer;
-let nextLocationSelection = null;
 
 
 function node(tag, text, className) {
@@ -131,11 +130,6 @@ function selectPoint(point, feature) {
     $("map-selection-location").textContent = point[1].toFixed(5) + ", " + point[0].toFixed(5) +
         (inside === "inside" ? " · within ward" : inside === "outside" ? " · outside ward" : "");
     $("map-selection-summary").hidden = false;
-    if (nextLocationSelection) {
-        const callback = nextLocationSelection;
-        nextLocationSelection = null;
-        callback(point);
-    }
 }
 
 function updateControls() {
@@ -455,6 +449,8 @@ function bind() {
         if (board) {
             board.href = GOOGLE_WEBAPP_URL + "?view=board";
             board.hidden = false;
+            const heading = $("page-civic").querySelector(".empty-card h2");
+            if (heading) heading.textContent = "Review the current civic board";
         }
     }
 }
