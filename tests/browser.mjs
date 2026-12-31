@@ -27,7 +27,7 @@ try {
         acceptDownloads: true
     });
     const page = await ctx.newPage(), errors = [];
-    page.on("pageerror", e => errors.push(e.message));
+    page.on("pageerror", error => errors.push(error.stack || error.message));
     await page.goto(base);
     await page.waitForFunction(() => document.querySelector("#engine")?.textContent.includes("Leaflet"));
     assert.match(await page.locator("#workspace-badge").innerText(), /SYNTHETIC/);

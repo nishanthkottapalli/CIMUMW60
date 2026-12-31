@@ -15,82 +15,130 @@ const colours = {
     barrier: "#9c8168",
     poi: "#dc9d50"
 };
-const ll = p => [p[1], p[0]];
-export async function map2d(el, world, select) {
-    const L = (await import("../vendor/leaflet/leaflet.esm.js")).default ?? window.L;
-    // ESM Leaflet also exposes named exports; see fallback below.
-    return leaflet(el, world, select, L);
-}
-export async function leafletMap(el, world, select) {
+// Leaflet expects latitude first; the civic domain uses GeoJSON order.
+const toLatLng = point => [point[1], point[0]];
+
+export async function leafletMap(element, world, selectPoint) {
     const L = await import("../vendor/leaflet/leaflet.esm.js");
-    return leaflet(el, world, select, L);
-}
-function leaflet(el, w, select, L) {
-    const map = L.map(el, {
-        preferCanvas: true,
-        attributionControl: true
-    }).setView([19.1431, 72.8246], 16);
-    map.attributionControl.addAttribution(w?.synthetic ? "Synthetic geography": w ? "© OpenStreetMap contributors · imported approximate boundary": "No imported boundary");
-    let vector = L.layerGroup().addTo(map), pins = L.layerGroup().addTo(map);
-    if (w) {
-        for (const f of w.vectors.features) {
-            const c = colours[f.properties.layer] || "#67878f";
-            const v = L.geoJSON(f, {
+    const map = L.map(element, {
+        // SVG is the conservative pilot renderer. Avoid canvas redraw work
+        // surviving disposal during rapid map/workspace switching.
+        preferCanvas: false,
+        attributionControl: true,
+        zoomAnimation: false,
+        fadeAnimation: false,
+        markerZoomAnimation: false,
+        inertia: false,
+        trackResize: false
+    });
+    map.setView([19.1431, 72.8246], 16, { animate: false });
+    let disposed = false;
+
+    const attribution = world?.synthetic
+        ? "Synthetic geography"
+        : world
+            ? '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · approximate imported boundary'
+            : "No imported boundary";
+    map.attributionControl.addAttribution(attribution);
+
+    const vectors = L.layerGroup().addTo(map);
+    const markers = L.layerGroup().addTo(map);
+
+    if (world) {
+        for (const feature of world.vectors.features) {
+            const layer = feature.properties.layer;
+            const colour = colours[layer] || "#67878f";
+            const geometry = L.geoJSON(feature, {
+                bubblingMouseEvents: false,
                 style: {
-                    color: c,
-                    weight: f.properties.layer === "road" ? 4: 1,
-                    fillOpacity: .65
+                    color: colour,
+                    weight: layer === "road" ? 4 : 1,
+                    fillOpacity: 0.65,
+                    bubblingMouseEvents: false
                 },
-                pointToLayer: (f, p) => L.circleMarker(p, {
+                pointToLayer: (_, point) => L.circleMarker(point, {
                     radius: 4,
-                    color: c,
-                    fillOpacity: .8
+                    color: colour,
+                    fillOpacity: 0.8,
+                    bubblingMouseEvents: false
                 })
             });
-            v.on("click", e => {
-                L.DomEvent.stopPropagation(e);
-                select([e.latlng.lng, e.latlng.lat], f);
+            geometry.on("click", event => {
+                if (!disposed) selectPoint([event.latlng.lng, event.latlng.lat], feature);
             });
-            v.addTo(vector);
-        } L.geoJSON(w.ward, {
+            geometry.addTo(vectors);
+        }
+
+        L.geoJSON(world.ward, {
             interactive: false,
             style: {
                 color: "#20b8a3",
                 weight: 3,
                 dashArray: "6 4",
-                fillOpacity: .05
+                fillOpacity: 0.05
             }
         }).addTo(map);
-        const b = w.bounds;
-        map.fitBounds([[b[1], b[0]], [b[3], b[2]]], {
-            padding: [20, 20]
+
+        const [west, south, east, north] = world.bounds;
+        map.fitBounds([[south, west], [north, east]], {
+            padding: [20, 20],
+            animate: false
         });
-    } map.on("click", e => select([e.latlng.lng, e.latlng.lat], null));
+    }
+
+    map.on("click", event => {
+        if (!disposed) selectPoint([event.latlng.lng, event.latlng.lat], null);
+    });
+
+    // Resize only while the map is mounted and has a visible viewport.
+    function resize() {
+        if (disposed || !element.clientWidth || !element.clientHeight) return;
+        map.invalidateSize({ animate: false, pan: false, debounceMoveend: false });
+    }
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(element);
+
     return {
         label: "Leaflet 2D",
-        focus: p => map.setView(ll(p), Math.max(map.getZoom(), 17)),
-        setIssues(rows, open) {
-            pins.clearLayers();
-            for (const r of rows.slice(0, 600)) {
-                const m = L.circleMarker(ll(r.location), {
+        focus(point) {
+            if (disposed) return;
+            map.stop();
+            map.setView(toLatLng(point), Math.max(map.getZoom(), 17), { animate: false });
+        },
+        setIssues(records, openIssue) {
+            if (disposed) return;
+            markers.clearLayers();
+            for (const record of records.slice(0, 600)) {
+                const colour = record.category.startsWith("S")
+                    ? "#e8a658"
+                    : record.category.startsWith("R") ? "#6aaff1" : "#72d6a0";
+                const marker = L.circleMarker(toLatLng(record.location), {
                     radius: 7,
                     color: "#18232b",
-                    fillColor: r.category[0] === "S" ? "#e8a658": r.category[0] === "R" ? "#6aaff1": "#72d6a0",
+                    fillColor: colour,
                     weight: 2,
-                    fillOpacity: 1
+                    fillOpacity: 1,
+                    bubblingMouseEvents: false
                 });
-                m.bindTooltip(r.category);
-                m.on("click", e => {
-                    L.DomEvent.stopPropagation(e);
-                    open(r.id);
+                marker.bindTooltip(record.category);
+                marker.on("click", () => {
+                    if (!disposed) openIssue(record.id);
                 });
-                m.addTo(pins);
+                marker.addTo(markers);
             }
         },
-        resize: () => map.invalidateSize(),
-        dispose: () => map.remove()
+        resize,
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            resizeObserver.disconnect();
+            map.stop();
+            map.remove();
+        }
     };
 }
+
 export async function threeMap(el, w, select) {
     if (!w) throw Error("Import geography before opening 3D");
     const T = await import("../vendor/three/three.module.js"), scene = new T.Scene(), renderer = new T.WebGLRenderer({

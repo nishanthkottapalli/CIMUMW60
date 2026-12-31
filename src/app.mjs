@@ -118,8 +118,10 @@ function selectPoint(p, f = null) {
     $("selected").textContent = p[1].toFixed(6) + ", " + p[0].toFixed(6) + " · " + membership(p, world?.ward) + (f ? " · " + (f.properties.tags.name || f.id) + (f.properties.layer === "building" ? " · " + height(f.properties.tags).value + " m (" + height(f.properties.tags).source + ")": ""): "");
 }
 async function renderMap() {
-    map?.dispose();
+    const previousMap = map;
     map = null;
+    previousMap?.dispose();
+    $("engine").textContent = "Loading map…";
     $("map").replaceChildren();
     try {
         map = mode === "3d" ? await threeMap($("map"), world, selectPoint): await leafletMap($("map"), world, selectPoint);
@@ -138,11 +140,21 @@ function show(next) {
     view = next;
     document.querySelectorAll(".view").forEach(x => x.hidden = x.id !== "view-" + next);
     document.querySelectorAll("nav [data-view]").forEach(x => x.classList.toggle("active", x.dataset.view === next));
-    if (next === "map") requestAnimationFrame(() => map?.resize());
+    if (next === "map" && map) {
+        const visibleMap = map;
+        requestAnimationFrame(() => {
+            if (map === visibleMap) visibleMap.resize();
+        });
+    }
 }
 async function openWorkspace(w) {
     requireThat(w === "evaluation" || (!PUBLIC_SITE && w === "field"), "Public deployment is synthetic-only");
     clearUrls();
+    const previousMap = map;
+    map = null;
+    previousMap?.dispose();
+    $("engine").textContent = "Opening workspace…";
+    $("workspace-badge").textContent = "Opening workspace";
     store = await Files.open(w);
     workspace = w;
     events = await store.events();
@@ -158,13 +170,13 @@ async function openWorkspace(w) {
     }): null;
     selected = null;
     mode = "2d";
-    $("workspace-badge").textContent = w === "evaluation" ? "SYNTHETIC EVALUATION": "PRIVATE FIELD";
     $("workspace-note").textContent = w === "evaluation" ? "Synthetic geometry and observations. No real civic claims.": "Private on-device JSON and files. No upload without explicit export.";
     $("geo-label").textContent = world?.synthetic ? "Synthetic map — not actual Ward 60": world ? "Imported Ward 60 · " + world.vectors.features.length + " vectors · " + world.vectors.skipped + " parser skips": "No ward boundary loaded; membership unknown";
     $("selected").textContent = "Select a map point";
     show("map");
     updateState();
     await renderMap();
+    $("workspace-badge").textContent = w === "evaluation" ? "SYNTHETIC EVALUATION" : "PRIVATE FIELD";
     message("Workspace opened: " + w);
 }
 function renderRegister() {
