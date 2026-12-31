@@ -203,7 +203,7 @@ function syncMapControls() {
     $("load-vectors").hidden = mapMode === "synthetic";
     $("osm-tiles").hidden = !viewingWard;
     $("osm-tiles").textContent = onlineTiles ? "Hide online basemap" : "Show online basemap";
-    $("new-report").disabled = viewingWard;
+    $("new-report").disabled = viewingWard || !store;
     $("map-category").disabled = viewingWard;
     $("map-status").disabled = viewingWard;
     $("map-source").textContent = mapMode === "synthetic"
@@ -225,33 +225,45 @@ function geographyLabel() {
 async function openWardMap() {
     mapMode = "ward";
     mode = "2d";
-    $("engine").textContent = "Loading ward map…";
     selected = null;
     onlineTiles = true;
+    world = null;
     syncMapControls();
     show("map");
-    $("selected").textContent = "Public map only — no civic evidence";
-    message("Loading published 2025 Ward 60 boundary…");
+    $("selected").textContent = "Public geography only — no civic evidence";
+    $("geo-label").textContent = "Loading the October 2025 Ward 60 boundary…";
+    message("Loading public map; no private location is transmitted.");
+
+    // Display the public basemap immediately, even if boundary download is slow.
+    await renderMap();
+
     try {
         publicBoundary = publicBoundary || await loadPublishedBoundary();
-        if (!publicVectors) {
-            try {
-                publicVectors = await loadPublishedVectors(publicBoundary, { snapshotOnly: true });
-            } catch {
-                // Boundary and public raster basemap still work without vector data.
-            }
+        world = boundaryWorld(publicBoundary);
+        $("geo-label").textContent = geographyLabel();
+        await renderMap();
+        message("Verified publisher boundary loaded. Checking local OSM snapshot…");
+
+        try {
+            publicVectors = publicVectors ||
+                await loadPublishedVectors(publicBoundary, { snapshotOnly: true });
+        } catch {
+            publicVectors = null;
         }
-        world = publicVectors ? createWorld(publicVectors) : boundaryWorld(publicBoundary);
-        onlineTiles = !publicVectors;
-        $("geo-label").textContent = geographyLabel();
-        await renderMap();
+        if (publicVectors) {
+            world = createWorld(publicVectors);
+            onlineTiles = false;
+            $("geo-label").textContent = geographyLabel();
+            await renderMap();
+            message("Ward 60 boundary and OSM vectors loaded. 2D and 3D are available.");
+        } else {
+            message("Ward 60 boundary loaded. Online basemap only; vector snapshot unavailable. Load 3D / OSM vectors to retry.");
+        }
         syncMapControls();
-        message(publicVectors ? "Ward 60 boundary and OSM vectors loaded. 2D and 3D are ready." : "Ward 60 boundary loaded. Select Load 3D / OSM vectors for local vector rendering.");
     } catch (error) {
-        world = null;
-        $("geo-label").textContent = geographyLabel();
-        await renderMap();
-        message("Boundary unavailable: " + error.message + ". Retry Ward 60 map; the basemap is not a boundary.", true);
+        $("geo-label").textContent = "Boundary unavailable — basemap is not a ward outline";
+        message("Publisher boundary unavailable: " + error.message +
+            ". Retry Ward 60 map or load authorised geography locally.", true);
     }
 }
 
@@ -347,7 +359,7 @@ function suggest() {
     }
 }
 function openReport(r = null) {
-    requireThat(mapMode !== "ward", "Open synthetic demo or private field workspace first");
+    requireThat(store && mapMode !== "ward", "Open writable synthetic demo or private field workspace first");
     follow = r;
     source = selected ? "map": "manual";
     accuracy = null;
@@ -826,7 +838,25 @@ function bind() {
 }
 async function init() {
     bind();
-    await openWorkspace("evaluation");
+    try {
+        await openWorkspace("evaluation");
+    } catch (error) {
+        if (!PUBLIC_SITE) throw error;
+        // OPFS is not a prerequisite for a read-only public map.
+        store = null;
+        workspace = "evaluation";
+        events = fixtures();
+        state = replay(events, workspace);
+        $("workspace-badge").textContent = "READ-ONLY PUBLIC MAP";
+        $("workspace-note").textContent = "Browser file storage is unavailable.";
+        renderRegister();
+        renderAnalytics();
+        for (const id of ["demo-map", "evaluation", "reset-evaluation", "backup",
+            "restore", "inspection", "new-report", "import-result", "export-pending"]) {
+            $(id).disabled = true;
+        }
+        message("Private storage unavailable; public geography remains available.", true);
+    }
     if (PUBLIC_SITE) await run(openWardMap);
     if (isSecureContext && "serviceWorker" in navigator) {
         try {

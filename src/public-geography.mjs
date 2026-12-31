@@ -12,6 +12,9 @@ export const SOURCE_REVISION = "e7867df1451d09351d4f2d870fe1603e17ca41d4";
 export const BOUNDARY_URL =
     "https://raw.githubusercontent.com/in-rolls/mumbai-ward-shp/" +
     SOURCE_REVISION + "/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
+export const BOUNDARY_MIRROR = "https://cdn.jsdelivr.net/gh/in-rolls/mumbai-ward-shp@" +
+    SOURCE_REVISION + "/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
+export const PUBLISHED_SNAPSHOT = "https://nishanthkottapalli.github.io/CIMUMW60/data/public-geography/";
 export const SOURCE_PAGE =
     "https://github.com/in-rolls/mumbai-ward-shp/tree/" + SOURCE_REVISION +
     "/data/boundaries/mumbai_electoral_2025_pdf";
@@ -103,7 +106,16 @@ export async function loadPublishedBoundary({ offlineOnly = false } = {}) {
         return publishedBoundary(previous.data);
     }
     requireThat(!offlineOnly, "No locally cached published boundary");
-    const boundary = publishedBoundary(await fetchJSON(BOUNDARY_URL));
+    let boundary;
+    try {
+        boundary = publishedBoundary(await fetchJSON(BOUNDARY_URL));
+    } catch (primaryError) {
+        try {
+            boundary = publishedBoundary(await fetchJSON(BOUNDARY_MIRROR));
+        } catch {
+            throw primaryError;
+        }
+    }
     await save(key, { revision: SOURCE_REVISION, data: boundary });
     return boundary;
 }
@@ -128,27 +140,35 @@ export async function loadPublishedVectors(boundary, { refresh = false, offlineO
         return validateVectors(previous.osm, boundary);
     }
 
-    // A same-origin operator-provided vector snapshot is preferred over a live
-    // provider. Snapshots are ODbL data, not copies of private field records.
+    // The private local app may retrieve only the fixed public snapshot.
+    // No observation, private file, GPS fix or viewport is sent to this URL.
     if (!refresh && !offlineOnly) {
-        try {
-            const manifest = await fetchJSON(new URL("../data/public-geography/manifest.json", import.meta.url));
-            requireThat(
-                manifest.schema === "cimumw60.public-osm.v1" &&
-                manifest.boundary_revision === SOURCE_REVISION &&
-                manifest.licence === "ODbL-1.0",
-                "Unexpected geographic snapshot manifest"
-            );
-            const snapshot = await fetchJSON(new URL("../data/public-geography/osm.json", import.meta.url));
-            const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
-            const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-                byte => byte.toString(16).padStart(2, "0")).join("");
-            requireThat(hash === manifest.osm_sha256, "OSM snapshot digest mismatch");
-            const geography = validateVectors(snapshot, boundary);
-            await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm: snapshot });
-            return geography;
-        } catch {
-            // Optional snapshot is not present in every release.
+        const sources = [
+            new URL("../data/public-geography/", import.meta.url),
+            new URL(PUBLISHED_SNAPSHOT)
+        ];
+        for (const source of sources) {
+            try {
+                const manifest = await fetchJSON(new URL("manifest.json", source));
+                requireThat(
+                    manifest.schema === "cimumw60.public-osm.v1" &&
+                    manifest.boundary_revision === SOURCE_REVISION &&
+                    manifest.licence === "ODbL-1.0",
+                    "Unexpected geographic snapshot manifest"
+                );
+                const snapshot = await fetchJSON(new URL("osm.json", source));
+                const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+                const digest = await crypto.subtle.digest("SHA-256", bytes);
+                const hash = Array.from(new Uint8Array(digest), byte =>
+                    byte.toString(16).padStart(2, "0")
+                ).join("");
+                requireThat(hash === manifest.osm_sha256, "OSM snapshot digest mismatch");
+                const geography = validateVectors(snapshot, boundary);
+                await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm: snapshot });
+                return geography;
+            } catch {
+                // Try the next authorised public source.
+            }
         }
     }
     if (offlineOnly || snapshotOnly) throw Error("No locally available OSM vector snapshot");
