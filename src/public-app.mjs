@@ -8,7 +8,7 @@ import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
 import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
-import { createPublicReporting } from "./public-report.mjs";
+import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
 
 const $ = id => document.getElementById(id);
 const state = {
@@ -28,14 +28,7 @@ const state = {
 const navigation = createMapNavigation(() => state.map);
 let toastTimer;
 let nextLocationSelection = null;
-const reporting = createPublicReporting({
-    getSelection: () => state.selection,
-    chooseOnMap: callback => {
-        nextLocationSelection = callback;
-        showPage("map");
-        toast("Tap the location of the issue on the map.");
-    }
-});
+
 
 function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -451,7 +444,19 @@ function bind() {
     };
     $("place-search").oninput = searchPlaces;
     $("category-search").oninput = renderCategories;
-    reporting.bind();
+    $("private-report").onclick = () => $("reporting-guide").showModal();
+    $("close-reporting").onclick = () => $("reporting-guide").close();
+    if (GOOGLE_WEBAPP_URL) {
+        const link = $("open-google-report");
+        link.href = GOOGLE_WEBAPP_URL;
+        link.hidden = false;
+        $("intake-status").textContent = "Continue to the CIMUMW60 reporting service.";
+        const board = $("open-google-board");
+        if (board) {
+            board.href = GOOGLE_WEBAPP_URL + "?view=board";
+            board.hidden = false;
+        }
+    }
 }
 
 async function init() {

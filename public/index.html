@@ -147,7 +147,7 @@
             <section class="empty-card">
                 <span class="empty-symbol" aria-hidden="true">⌑</span>
                 <div>
-                    <h2>No observations published</h2>
+                    <h2>No observations published</h2><p><a id="open-google-board" hidden rel="noopener noreferrer">Open reviewed live board</a></p>
                     <p>The public register contains no actual field reports at this time. It is not an assessment of the ward's cleanliness, road condition or compliance.</p>
                 </div>
             </section>
@@ -197,76 +197,18 @@
     </main>
     <dialog id="reporting-guide" aria-labelledby="reporting-title">
         <div class="dialog-heading">
-            <div><div class="eyebrow">No account required</div><h2 id="reporting-title">Report a civic issue</h2></div>
-            <button id="close-reporting" aria-label="Close reporting form">×</button>
+            <h2 id="reporting-title">Report a civic issue</h2>
+            <button id="close-reporting" aria-label="Close">×</button>
         </div>
-        <p id="intake-status" class="help" role="status"></p>
-        <button id="public-retry-service" class="text-button" type="button">Retry connection</button>
-        <form id="public-report-form">
-            <fieldset>
-                <label>What did you observe?
-                    <select id="public-category" required></select>
-                </label>
-                <button type="button" id="public-pick-location">Choose issue location on map</button>
-                <div class="report-coordinates">
-                    <label>Latitude <input id="public-lat" type="number" step="any" required min="-90" max="90"></label>
-                    <label>Longitude <input id="public-lon" type="number" step="any" required min="-180" max="180"></label>
-                </div>
-                <label>When did you observe it? <input id="public-time" type="datetime-local" required></label>
-                <label>Condition
-                    <select id="public-condition"><option value="present">Observed</option><option value="uncertain">Not sure</option></select>
-                </label>
-                <label>Brief description
-                    <textarea id="public-note" minlength="5" maxlength="1000" rows="3" required placeholder="Describe the condition, not the people involved."></textarea>
-                </label>
-                <label id="public-photo-label">Optional photo (privacy review required)
-                    <input id="public-photo" type="file" accept="image/png,image/jpeg,image/webp">
-                </label>
-                <section id="public-image-editor" hidden>
-                    <p class="help">Your original stays on your device. Crop to the condition and cover faces, number plates, reflections, addresses and other identifying details.</p>
-                    <div class="report-actions">
-                        <button id="public-crop" type="button">Crop</button>
-                        <button id="public-mask" type="button">Opaque mask</button>
-                        <button id="public-reset-masks" type="button">Reset edits</button>
-                        <button id="public-remove-photo" type="button">Remove photo</button>
-                    </div>
-                    <canvas id="public-image-canvas" aria-label="Local photograph editor"></canvas>
-                    <button id="public-prepare-image" type="button">Prepare redacted preview</button>
-                    <img id="public-final-preview" alt="Exact image to be submitted" hidden>
-                    <label class="report-check"><input id="public-image-approved" type="checkbox" disabled> I have checked these exact pixels and removed identifying details.</label>
-                </section>
-                <label class="report-check"><input id="public-privacy-confirm" type="checkbox" required> I am reporting a condition, not identifying or accusing a person. My report and approved derivative go to the private review team. Nothing is automatically published or sent to authorities.</label>
-                <p class="help">No name, email or phone is requested. Network infrastructure may still process your IP address. Do not include personal details or use this form for emergencies.</p>
-            </fieldset>
-            <div class="report-actions">
-                <button type="submit" id="public-submit" class="primary" disabled>Submit anonymously</button>
-                <button type="button" id="public-reset">New / clear report</button>
-            </div>
-        </form>
-        <p id="report-message" role="status"></p>
-        <section id="public-receipt" class="empty-card" hidden>
-            <div>
-                <h3>Private tracking code</h3>
-                <p id="public-receipt-state"></p>
-                <label>Save this code privately. It cannot be recovered without a copy.
-                    <textarea id="public-receipt-code" rows="3" readonly></textarea>
-                </label>
-                <button id="public-copy-code" type="button">Copy code</button>
-            </div>
-        </section>
-        <section class="report-track">
-            <h3>Check a previous report</h3>
-            <form id="public-status-form">
-                <label>Private tracking code <input id="public-status-code" maxlength="101" autocomplete="off" spellcheck="false" required></label>
-                <button type="submit">Check status</button>
-            </form>
-            <p id="public-status-result" role="status"></p>
-        </section>
+        <p id="intake-status" role="status">Online reporting is not yet configured.</p>
+        <p>Report anonymously from any browser. No account or installation required. The reporting page handles photo redaction, issue location and private tracking.</p>
+        <a class="primary link-button" id="open-google-report" hidden rel="noopener noreferrer">Open reporting form</a>
+        <p class="help">Your submission stays private until the review team clears it. Do not include identifying information or use this service for emergencies.</p>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>Ward 60 · Civic Intelligence Mumbai</span>
-        <span>v0.5.0 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.5.1 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>
