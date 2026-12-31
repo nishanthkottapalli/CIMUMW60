@@ -136,7 +136,7 @@ export function parseDisplayVectors(raw, ward) {
         Array.isArray(raw.features) && raw.features.length <= 30000,
         "Invalid OSM display vector dataset"
     );
-    const extent = buffered(ward);
+    const extent = Array.isArray(ward) ? ward : buffered(ward);
     const features = [];
     const ids = new Set();
     for (const feature of raw.features) {
@@ -272,6 +272,31 @@ export function world(raw, {
         bounds: b
     };
 }
+/**
+ * Display a verified OSM extract even when the electoral publisher is
+ * unavailable. The extent is NOT a ward polygon. Membership stays unknown.
+ * This is public-display geography only, never private-field geography.
+ */
+export function worldFromExtent(osm, extent) {
+    requireThat(!osm?.synthetic, "Synthetic data cannot be public geography");
+    requireThat(Array.isArray(extent) && extent.length === 4 &&
+        extent.every(Number.isFinite), "Invalid public extract extent");
+    const [west, south, east, north] = extent;
+    requireThat(west > 72.80 && east < 72.85 && south > 19.11 && north < 19.17 &&
+        east > west && north > south, "Unexpected Ward 60 extract extent");
+    const vectors = parseOSM(osm, extent);
+    requireThat(vectors.features.length > 0, "Empty public extract");
+    return {
+        ward: null,
+        vectors,
+        synthetic: false,
+        boundaryOnly: false,
+        boundaryUnavailable: true,
+        bounds: extent.slice(),
+        projection: projection([(west + east) / 2, (south + north) / 2])
+    };
+}
+
 export function syntheticWorld() {
     const p = projection(), geo = q => p.toGeo(q), r = [[- 160, - 140], [160, - 140], [160, 140], [- 160, 140], [- 160, - 140]].map(geo);
     let id = 1;

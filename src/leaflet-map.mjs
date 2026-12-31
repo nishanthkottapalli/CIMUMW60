@@ -22,6 +22,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     });
 
     let disposed = false;
+    let needsInitialFit = false;
     const layers = defaultLayers();
     const groups = new Map();
     const selectionGroup = L.layerGroup().addTo(map);
@@ -45,6 +46,11 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
 
     function fit() {
         if (disposed) return;
+        if (!element.clientWidth || !element.clientHeight) {
+            needsInitialFit = true;
+            return;
+        }
+        needsInitialFit = false;
         if (world) {
             const [west, south, east, north] = world.bounds;
             map.fitBounds([[south, west], [north, east]], {
@@ -114,7 +120,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         geometry.addTo(group(layer));
     }
 
-    if (world) {
+    if (world?.ward) {
         L.geoJSON(world.ward, {
             interactive: false,
             style: { color: "#087d79", weight: 3, dashArray: "7 5", fillOpacity: 0.025 }
@@ -137,17 +143,19 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         L.circleMarker(toLatLng(point), {
             radius: 9, color: "#ffffff", weight: 3, fillColor: "#087d79",
             fillOpacity: 1, interactive: false
-        }).addTo(selectionGroup);
+        }).addTo(selectionGroup).bringToFront();
     }
 
     function resize() {
         if (disposed || !element.clientWidth || !element.clientHeight) return;
         map.invalidateSize({ animate: false, pan: false, debounceMoveend: false });
-        notify();
+        if (needsInitialFit) fit();
+        else notify();
     }
 
     function setView(view) {
         if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
+        needsInitialFit = false;
         map.setView(
             toLatLng(view.centre),
             clamp(leafletZoom(view.centre[1], view.metresPerPixel), 12, 21),

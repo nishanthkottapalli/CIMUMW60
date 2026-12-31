@@ -5,7 +5,7 @@
 import { leafletMap, threeMap } from "./maps.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
-import { loadPublishedBoundary, loadPublishedVectors, boundaryWorld, VINTAGE } from "./public-geography.mjs";
+import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
 import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
 
@@ -19,7 +19,9 @@ const state = {
     selection: null,
     selectedFeature: null,
     layers: defaultLayers(),
-    onlineTiles: true,
+    onlineTiles: false,
+    snapshot: null,
+    needsBoundary: false,
     loading: false
 };
 const navigation = createMapNavigation(() => state.map);
@@ -63,7 +65,7 @@ function showPage(page) {
 function renderLayers() {
     $("layer-list").replaceChildren();
     const available = new Set(state.world?.vectors.features.map(item => item.properties.layer));
-    if (state.world) available.add("boundary");
+    if (state.world?.ward) available.add("boundary");
     for (const layer of LAYERS.filter(item => item.id !== "issues")) {
         if (!available.has(layer.id)) continue;
         const row = node("label", undefined, "layer-item");
@@ -136,7 +138,8 @@ function updateControls() {
     $("osm-tiles").hidden = state.mode === "3d";
     $("osm-tiles").setAttribute("aria-pressed", String(state.onlineTiles));
     $("osm-tiles").textContent = state.onlineTiles ? "Hide street basemap" : "Street basemap";
-    $("load-vectors").hidden = state.loading || !!(state.world && !state.world.boundaryOnly);
+    $("load-vectors").hidden = state.loading || !!(state.world && !state.world.boundaryOnly && !state.needsBoundary);
+    $("load-vectors").textContent = state.needsBoundary && state.world && !state.world.boundaryOnly ? "Retry ward outline" : "Retry map data";
     navigation.update();
 }
 
@@ -150,7 +153,12 @@ async function renderMap(preserveView = false) {
     const options = {
         view,
         onlineTiles: state.onlineTiles,
-        onViewChange: navigation.update
+        onViewChange: navigation.update,
+        onContextLost: () => {
+            if (state.mode !== "3d" || state.loading) return;
+            toast("3D graphics were interrupted. Restoring the 2D map.");
+            changeMode("2d");
+        }
     };
 
     try {
@@ -171,40 +179,86 @@ async function renderMap(preserveView = false) {
     updateControls();
 }
 
+function describeMap() {
+    if (state.world && !state.world.boundaryOnly) {
+        $("geo-label").textContent = state.world.ward
+            ? "Ward 60 · 3 Oct 2025 electoral boundary · OSM vectors"
+            : "Ward 60 area · real OSM vectors · electoral outline unavailable";
+        status(state.world.ward ? "Map ready" : "Map ready · outline unavailable");
+    } else if (state.world?.ward) {
+        $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
+        status("Vector data unavailable — retry");
+    } else {
+        $("geo-label").textContent = "Ward outline unavailable · public basemap only";
+        status("Map data unavailable — retry");
+    }
+}
+
 async function loadMap() {
     if (state.loading) return;
     state.loading = true;
-    state.mode = "2d";
     updateControls();
+    const offlineOnly = !navigator.onLine;
+
     try {
         if (!state.map) {
-            status("Opening public basemap", true);
+            status("Opening public map", true);
             await renderMap();
         }
+        status("Loading real roads and buildings", true);
 
-        status("Loading the Ward 60 boundary", true);
-        const offlineOnly = !navigator.onLine;
-        state.boundary = state.boundary || await loadPublishedBoundary({ offlineOnly });
-        state.world = boundaryWorld(state.boundary);
-        $("geo-label").textContent = "2025 electoral boundary · approximate";
-        await renderMap();
+        // Start the two downloads concurrently. A missing boundary must not
+        // block the bundled OSM vectors, or falsely turn a rectangle into a ward.
+        const boundaryTask = state.boundary
+            ? Promise.resolve(state.boundary)
+            : loadPublishedBoundary({ offlineOnly }).catch(() => null);
+        const snapshotTask = loadPublishedSnapshot({ offlineOnly, refresh: true })
+            .catch(() => null);
 
-        status("Loading roads and building footprints", true);
-        const geography = await loadPublishedVectors(state.boundary, { offlineOnly });
-        state.world = buildWorld(geography);
-        // Vector rendering is the default once the real data has loaded.
-        state.onlineTiles = false;
-        await renderMap();
-        $("geo-label").textContent = "Ward 60 · 3 Oct 2025 electoral boundary · OSM vectors";
-        status("Map ready");
-    } catch (error) {
-        if (!state.boundary) {
-            $("geo-label").textContent = "Ward outline unavailable · public basemap only";
-            status("Boundary unavailable — retry");
-        } else {
-            $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
-            status("Vector data unavailable — retry");
+        const snapshot = await snapshotTask;
+        if (snapshot) {
+            state.snapshot = snapshot;
+            state.world = snapshotWorld(snapshot, state.boundary);
+            state.onlineTiles = false;
+            state.needsBoundary = !state.world.ward;
+            await renderMap(true);
+            if (!state.boundary) state.map.fit();
+            describeMap();
+            renderLayers();
+            renderData();
+            searchPlaces();
+            // Pan and zoom remain available while the outline loads; mode
+            // switches wait for this load operation to settle.
+            updateControls();
         }
+
+        const boundary = await boundaryTask;
+        // A retry/mode switch can happen while the outline is loading. Keep
+        // the current mode and view; only replace the geographic overlay.
+        if (boundary) {
+            state.boundary = boundary;
+            state.needsBoundary = false;
+            if (state.snapshot) {
+                state.world = snapshotWorld(state.snapshot, boundary);
+            } else {
+                state.world = boundaryWorld(boundary);
+                try {
+                    const geography = await loadPublishedVectors(boundary, { offlineOnly });
+                    state.world = buildWorld(geography);
+                } catch {}
+            }
+            state.onlineTiles = !offlineOnly && state.world.boundaryOnly;
+            await renderMap(!!snapshot);
+        } else {
+            state.needsBoundary = true;
+            if (!state.world) {
+                state.onlineTiles = !offlineOnly;
+                state.map?.setOnlineTiles?.(state.onlineTiles);
+            }
+        }
+        describeMap();
+    } catch (error) {
+        status("Map data unavailable — retry");
         console.warn("Geographic data:", error.message);
     } finally {
         state.loading = false;
@@ -225,7 +279,10 @@ async function changeMode(mode) {
     status("Changing map view", true);
     try {
         await renderMap(true);
-        status("Map ready");
+        describeMap();
+    } catch (error) {
+        status("Map view unavailable — retry");
+        console.warn("Map view:", error.message);
     } finally {
         state.loading = false;
         updateControls();
@@ -322,7 +379,7 @@ function renderData() {
         stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
         $("geo-stats").append(stat);
     }
-    $("source-date").textContent = "Electoral vintage: " + VINTAGE +
+    $("source-date").textContent = (state.world?.ward ? "Electoral vintage: " + VINTAGE : "Electoral outline unavailable") +
         (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable");
 }
 

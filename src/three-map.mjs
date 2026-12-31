@@ -201,7 +201,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     const features = makeBatches(T, world, materialFor, groupFor);
     const boundaryMaterial = new T.LineBasicMaterial({ color: 0x087d79 });
-    for (const polygon of parts(world.ward.geometry)) {
+    for (const polygon of (world.ward ? parts(world.ward.geometry) : [])) {
         for (const ring of polygon) {
             const geometry = new T.BufferGeometry().setFromPoints(
                 ring.map(projection.toWorld).map(([x, z]) => new T.Vector3(x, 0.35, z))
@@ -224,6 +224,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     let span = 1000;
     let frame = 0;
     let disposed = false;
+    let needsInitialFit = false;
     let openIssue = () => {};
     let gesture = null;
     const pointers = new Map();
@@ -250,7 +251,12 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function render() {
         frame = 0;
-        if (disposed) return;
+        if (disposed || !element.clientWidth || !element.clientHeight) return;
+        if (needsInitialFit) {
+            const visible = viewport();
+            span = fitSpan(extentWidth, extentDepth, visible.width, visible.height, heading, elevation);
+            needsInitialFit = false;
+        }
         const size = viewport();
         renderer.setSize(size.width, size.height, false);
         const aspect = size.width / size.height;
@@ -282,6 +288,11 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         target = [0, 0];
         heading = 0;
         elevation = DEFAULT_ELEVATION;
+        if (!element.clientWidth || !element.clientHeight) {
+            needsInitialFit = true;
+            return;
+        }
+        needsInitialFit = false;
         const size = viewport();
         span = fitSpan(extentWidth, extentDepth, size.width, size.height, heading, elevation);
         draw();
@@ -309,6 +320,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function setView(view) {
         if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
+        needsInitialFit = false;
         target = projection.toWorld(view.centre);
         span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
         heading = view.is3d ? bearing(view.bearing || 0) : 0;
@@ -442,6 +454,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             marker.material.dispose();
         }
     }
+
+    // WebGL can be lost later on a mobile device, not just at startup.
+    canvas.addEventListener("webglcontextlost", event => {
+        event.preventDefault();
+        if (disposed) return;
+        cancelAnimationFrame(frame);
+        frame = 0;
+        options.onContextLost?.();
+    });
 
     const observer = new ResizeObserver(draw);
     observer.observe(element);

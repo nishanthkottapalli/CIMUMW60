@@ -5,7 +5,7 @@
  * The boundary is fetched from its publisher instead of republished here:
  * its README identifies no explicit reuse licence. It is approximate.
  */
-import { extractWard, bounds, points, buffered, query, world } from "./geography.mjs";
+import { extractWard, bounds, points, buffered, query, world, worldFromExtent } from "./geography.mjs";
 import { requireThat } from "./validation.mjs";
 
 export const SOURCE_REVISION = "e7867df1451d09351d4f2d870fe1603e17ca41d4";
@@ -23,6 +23,10 @@ export const VINTAGE = "2025-10-03";
 export const GEOGRAPHY_CACHE = "cimumw60-public-geography-v1";
 const MAX_BYTES = 30 * 1024 * 1024;
 const VECTOR_TTL = 7 * 24 * 60 * 60 * 1000;
+const SOURCE_TIMEOUT = 18000;
+const BOUNDARY_KEY = "./.public-map/ward60-boundary";
+const VECTOR_KEY = "./.public-map/ward60-osm";
+const SNAPSHOT_KEY = "./.public-map/ward60-verified-snapshot-v1";
 
 export function publishedBoundary(raw) {
     const ward = extractWard(raw);
@@ -42,20 +46,26 @@ export function publishedBoundary(raw) {
     return { type: "FeatureCollection", features: [ward] };
 }
 
+/**
+ * Keep the abort timer alive for the body as well as the headers. Using
+ * AbortController rather than AbortSignal.timeout also supports older browsers.
+ */
 async function fetchJSON(url, options = {}, maxBytes = MAX_BYTES) {
-    const response = await fetch(url, {
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(45000),
-        ...options
-    });
-    requireThat(response.ok, "Geographic provider returned HTTP " + response.status);
-
-    // Enforce a byte limit even when the server omits Content-Length.
-    const reader = response.body.getReader();
-    const parts = [];
-    let length = 0;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), SOURCE_TIMEOUT);
+    let reader;
     try {
+        const response = await fetch(url, {
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            cache: "no-cache",
+            ...options,
+            signal: controller.signal
+        });
+        requireThat(response.ok, "Geographic provider returned HTTP " + response.status);
+        reader = response.body.getReader();
+        const parts = [];
+        let length = 0;
         while (true) {
             const { done, value } = await reader.read();
             if (done) break;
@@ -63,10 +73,11 @@ async function fetchJSON(url, options = {}, maxBytes = MAX_BYTES) {
             requireThat(length <= maxBytes, "Geographic response too large");
             parts.push(value);
         }
+        return JSON.parse(await new Blob(parts).text());
     } finally {
-        await reader.cancel().catch(() => {});
+        clearTimeout(timeout);
+        if (reader) await reader.cancel().catch(() => {});
     }
-    return JSON.parse(await new Blob(parts).text());
 }
 
 async function cacheHandle() {
@@ -99,89 +110,155 @@ async function save(key, value) {
     }
 }
 
-export async function loadPublishedBoundary({ offlineOnly = false } = {}) {
-    const key = "./.public-map/ward60-boundary";
-    const previous = await cached(key);
-    if (previous?.revision === SOURCE_REVISION) {
-        return publishedBoundary(previous.data);
-    }
-    requireThat(!offlineOnly, "No locally cached published boundary");
-    let boundary;
+async function discard(key) {
     try {
-        boundary = publishedBoundary(await fetchJSON(BOUNDARY_URL));
-    } catch (primaryError) {
+        const cache = await cacheHandle();
+        await cache?.delete(new URL(key, location.href));
+    } catch {}
+}
+
+export async function loadPublishedBoundary({ offlineOnly = false } = {}) {
+    const previous = await cached(BOUNDARY_KEY);
+    if (previous?.revision === SOURCE_REVISION) {
         try {
-            boundary = publishedBoundary(await fetchJSON(BOUNDARY_MIRROR));
+            return publishedBoundary(previous.data);
         } catch {
-            throw primaryError;
+            await discard(BOUNDARY_KEY);
         }
     }
-    await save(key, { revision: SOURCE_REVISION, data: boundary });
+    requireThat(!offlineOnly, "No valid cached electoral boundary");
+
+    // Either mirror may be blocked by a network or browser. Do not wait for
+    // the primary timeout before trying the second public source.
+    const boundary = await Promise.any(
+        [BOUNDARY_URL, BOUNDARY_MIRROR].map(async source =>
+            publishedBoundary(await fetchJSON(source))
+        )
+    ).catch(() => { throw Error("Neither published boundary source was available"); });
+
+    await save(BOUNDARY_KEY, { revision: SOURCE_REVISION, data: boundary });
     return boundary;
+}
+
+function requireCoverage(parsed) {
+    requireThat(
+        parsed.vectors.features.filter(feature => feature.properties.layer === "road").length >= 10 &&
+        parsed.vectors.features.filter(feature => feature.properties.layer === "building" &&
+            ["Polygon", "MultiPolygon"].includes(feature.geometry.type)).length >= 10,
+        "OSM snapshot lacks adequate road and building geometry"
+    );
+    return parsed;
 }
 
 function validateVectors(osm, boundary) {
     const geography = { boundary, osm };
-    const parsed = world(geography);
-    requireThat(
-        parsed.vectors.features.filter(feature => feature.properties.layer === "road").length >= 10 &&
-        parsed.vectors.features.filter(feature => feature.properties.layer === "building" && ["Polygon", "MultiPolygon"].includes(feature.geometry.type)).length >= 10,
-        "OSM snapshot lacks adequate road and building geometry"
-    );
+    requireCoverage(world(geography));
     return geography;
 }
 
-export async function loadPublishedVectors(boundary, { refresh = false, offlineOnly = false, snapshotOnly = false } = {}) {
-    const key = "./.public-map/ward60-osm";
-    const previous = await cached(key);
-    const validPrevious = previous?.revision === SOURCE_REVISION && previous?.osm;
+function validateManifest(manifest) {
+    requireThat(manifest?.schema === "cimumw60.public-osm.v1" &&
+        manifest.boundary_revision === SOURCE_REVISION &&
+        manifest.licence === "ODbL-1.0" &&
+        /^[0-9a-f]{64}$/.test(manifest.osm_sha256 || "") &&
+        Array.isArray(manifest.bbox) && manifest.bbox.length === 4 &&
+        manifest.bbox.every(Number.isFinite), "Unexpected geographic snapshot manifest");
+}
 
-    if (validPrevious && (offlineOnly || (!refresh && Date.now() - previous.at < VECTOR_TTL))) {
-        return validateVectors(previous.osm, boundary);
-    }
+async function verifySnapshot(snapshot) {
+    validateManifest(snapshot?.manifest);
+    const bytes = new TextEncoder().encode(JSON.stringify(snapshot.osm));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const hash = Array.from(new Uint8Array(digest), byte =>
+        byte.toString(16).padStart(2, "0")).join("");
+    requireThat(hash === snapshot.manifest.osm_sha256, "OSM snapshot digest mismatch");
+    requireCoverage(worldFromExtent(snapshot.osm, snapshot.manifest.bbox));
+    return snapshot;
+}
 
-    // The private local app may retrieve only the fixed public snapshot.
-    // No observation, private file, GPS fix or viewport is sent to this URL.
-    if (!refresh && !offlineOnly) {
-        const sources = [
-            new URL("../data/public-geography/", import.meta.url),
-            new URL(PUBLISHED_SNAPSHOT)
-        ];
-        for (const source of sources) {
-            try {
-                const manifest = await fetchJSON(new URL("manifest.json", source));
-                requireThat(
-                    manifest.schema === "cimumw60.public-osm.v1" &&
-                    manifest.boundary_revision === SOURCE_REVISION &&
-                    manifest.licence === "ODbL-1.0",
-                    "Unexpected geographic snapshot manifest"
-                );
-                const snapshot = await fetchJSON(new URL("osm.json", source));
-                const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
-                const digest = await crypto.subtle.digest("SHA-256", bytes);
-                const hash = Array.from(new Uint8Array(digest), byte =>
-                    byte.toString(16).padStart(2, "0")
-                ).join("");
-                requireThat(hash === manifest.osm_sha256, "OSM snapshot digest mismatch");
-                const geography = validateVectors(snapshot, boundary);
-                await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm: snapshot });
-                return geography;
-            } catch {
-                // Try the next authorised public source.
-            }
+/**
+ * Independently load the published ODbL vectors, without needing the
+ * electoral polygon. Cached data is checksum-checked again before use.
+ */
+export async function loadPublishedSnapshot({ offlineOnly = false, refresh = false } = {}) {
+    let previous = null;
+    const candidate = await cached(SNAPSHOT_KEY);
+    if (candidate) {
+        try {
+            previous = await verifySnapshot(candidate);
+        } catch {
+            await discard(SNAPSHOT_KEY);
         }
     }
-    if (offlineOnly || snapshotOnly) throw Error("No locally available OSM vector snapshot");
+    if (offlineOnly) {
+        requireThat(previous, "No verified cached OSM snapshot");
+        return previous;
+    }
+
+    // Prefer the current deployed snapshot, not a week-old browser cache.
+    // The two URLs can be identical on Pages; deduplicate them.
+    const sources = [...new Set([
+        new URL("../data/public-geography/", import.meta.url).href,
+        PUBLISHED_SNAPSHOT
+    ])];
+    if (!refresh && previous && Date.now() - previous.at < 5 * 60 * 1000) {
+        return previous;
+    }
+    for (const source of sources) {
+        try {
+            const manifest = await fetchJSON(new URL("manifest.json", source), {}, 1024 * 1024);
+            validateManifest(manifest);
+            const osm = await fetchJSON(new URL("osm.json", source));
+            const snapshot = await verifySnapshot({ manifest, osm, at: Date.now() });
+            await save(SNAPSHOT_KEY, snapshot);
+            return snapshot;
+        } catch {
+            // Try the next authorised public source or last verified cache.
+        }
+    }
+    if (previous) return previous;
+    throw Error("No verified OSM snapshot available");
+}
+
+export function snapshotWorld(snapshot, boundary = null) {
+    validateManifest(snapshot.manifest);
+    return requireCoverage(boundary
+        ? world({ boundary, osm: snapshot.osm })
+        : worldFromExtent(snapshot.osm, snapshot.manifest.bbox));
+}
+
+/** Local field acquisition requires the actual electoral boundary. */
+export async function loadPublishedVectors(boundary, { refresh = false, offlineOnly = false, snapshotOnly = false } = {}) {
+    const previous = await cached(VECTOR_KEY);
+    let fallback = null;
+    if (previous?.revision === SOURCE_REVISION && previous.osm) {
+        try {
+            fallback = validateVectors(previous.osm, boundary);
+        } catch {
+            await discard(VECTOR_KEY);
+        }
+    }
+
+    try {
+        const snapshot = await loadPublishedSnapshot({ offlineOnly, refresh });
+        return validateVectors(snapshot.osm, boundary);
+    } catch {
+        // A previously validated direct Overpass response may remain useful.
+    }
+
+    if (fallback && (offlineOnly || snapshotOnly ||
+        (!refresh && Date.now() - previous.at < VECTOR_TTL))) return fallback;
+    if (offlineOnly || snapshotOnly) throw Error("No verified OSM vector snapshot");
 
     try {
         const url = new URL(OSM_ENDPOINT);
         url.searchParams.set("data", query(buffered(extractWard(boundary))));
         const osm = await fetchJSON(url);
         const geography = validateVectors(osm, boundary);
-        await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm });
+        await save(VECTOR_KEY, { revision: SOURCE_REVISION, at: Date.now(), osm });
         return geography;
     } catch (error) {
-        if (validPrevious) return validateVectors(previous.osm, boundary);
+        if (fallback) return fallback;
         throw error;
     }
 }
