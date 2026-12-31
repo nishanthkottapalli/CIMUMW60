@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 const base = "http://127.0.0.1:8770/";
 const server = spawn("python3", ["-m", "http.server", "8770", "--bind", "127.0.0.1"], { stdio: "ignore" });
 let browser;
+let page;
 let integrationDirectory;
 const workerRoot = process.env.CIMUMW60_MLOPS_ROOT;
 
@@ -28,6 +29,7 @@ async function downloaded(page, selector) {
 }
 
 async function drag(page, selector, first, second) {
+    await page.locator(selector).scrollIntoViewIfNeeded();
     const box = await page.locator(selector).boundingBox();
     await page.mouse.move(box.x + box.width * first[0], box.y + box.height * first[1]);
     await page.mouse.down();
@@ -42,9 +44,10 @@ try {
     }
     browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
-    const page = await context.newPage();
+    page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.stack || error.message));
+    page.on("console", message => { if (message.type() === "error") console.log("Browser:", message.text()); });
     await page.goto(base);
     await page.waitForFunction(() => document.querySelector("#workspace-badge").textContent.includes("SYNTHETIC"));
     await page.locator("#new-report").click();
@@ -98,8 +101,12 @@ try {
         };
         envelope = { schema: "cimumw60.result-batch.v1", results: [result] };
     }
+    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Approved derivative exported"));
+    await page.locator("#privacy-dialog").waitFor({ state: "hidden" });
+    const chooserPending = page.waitForEvent("filechooser");
     await page.locator("#import-result").click();
-    await page.locator("#file-picker").setInputFiles({
+    const chooser = await chooserPending;
+    await chooser.setFiles({
         name: "synthetic.processing-batch.json", mimeType: "application/json",
         buffer: Buffer.from(JSON.stringify(envelope))
     });
@@ -117,6 +124,7 @@ try {
     await page.locator("#decision").selectOption("inconclusive");
     await page.locator("#review-reason").fill("No qualified model; manual review");
     await page.locator("#save-suggestion").click();
+    await page.waitForFunction(() => !document.querySelector("#save-review").disabled);
     await page.locator("#save-review").click();
     await page.waitForFunction(() => document.querySelector("#review-queue").textContent.includes("0 result packages"));
 
@@ -149,6 +157,12 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log("Evidence browser regression passed: generated image, opaque masking, explicit approval, durable batch import, individual review and training consent.");
+} catch (error) {
+    if (page) {
+        console.log("Evidence test status:", await page.locator("#status").innerText().catch(() => "unavailable"));
+        console.log("Review queue:", await page.locator("#review-queue").textContent().catch(() => "unavailable"));
+    }
+    throw error;
 } finally {
     await browser?.close();
     server.kill();
