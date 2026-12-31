@@ -56,7 +56,7 @@ try {
         document.querySelector("#geo-label").textContent.includes("Ward 60") &&
         document.querySelector("#engine").textContent.includes("Leaflet"));
     if (verifiedSnapshot) {
-        await page.waitForFunction(() => document.querySelector("#geo-label").textContent.includes("OSM vectors"));
+        await page.waitForFunction(() => document.querySelector("#status").textContent.includes("2D and 3D are available"), {}, { timeout: 60000 });
         assert.equal(await page.locator("#mode3d").isEnabled(), true);
         await page.locator("#mode3d").click();
         await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Three.js"), { timeout: 60000 });
@@ -72,6 +72,8 @@ try {
         document.querySelector("#engine").textContent.includes("Leaflet"));
     await page.locator("#new-report").click();
     assert.equal(await page.locator("#photos").isDisabled(), true);
+    assert.equal(await page.locator("#note").getAttribute("readonly"), "");
+    assert.equal(await page.locator("#attach-demo-image").isVisible(), false);
     await page.locator('[data-close="report-dialog"]').click();
     assert.deepEqual(errors, []);
     console.log("Public Ward 60 view, synthetic isolation and public media restriction passed.");

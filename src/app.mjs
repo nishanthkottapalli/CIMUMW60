@@ -47,8 +47,10 @@ import {
 } from "./public-geography.mjs";
 
 import { createReviewController } from "./review-controller.mjs";
+import { syntheticEvidence } from "./synthetic-evidence.mjs";
 
 let reviewController;
+let demoImage = null;
 let mapMode = "synthetic";
 let publicBoundary = null;
 let publicVectors = null;
@@ -333,13 +335,18 @@ function renderAnalytics() {
 function categoryFields() {
     const cat = CAT[$("category").value];
     $("category-hint").textContent = TEXT_ONLY.has(cat.id) ? "Text only. Do not capture or identify people.": "Capture physical conditions only from a safe public position. Media optional; privacy review required before export.";
-    $("photos-label").hidden = PUBLIC_SITE || TEXT_ONLY.has(cat.id);
-    $("photos").disabled = PUBLIC_SITE || TEXT_ONLY.has(cat.id);
-    if (TEXT_ONLY.has(cat.id)) $("photos").value = "";
+    const canCapture = !PUBLIC_SITE && workspace === "field" && !TEXT_ONLY.has(cat.id);
+    $("photos-label").hidden = !canCapture;
+    $("photos").disabled = !canCapture;
+    if (!canCapture) $("photos").value = "";
+    $("attach-demo-image").hidden = PUBLIC_SITE || workspace !== "evaluation" || TEXT_ONLY.has(cat.id);
+    if (TEXT_ONLY.has(cat.id)) demoImage = null;
+    $("demo-image-status").textContent = demoImage ? "Generated synthetic image attached" : "";
     $("extra-fields").replaceChildren(...cat.fields.map((f, i) => {
         const l = el("label", f), input = el("input");
         input.id = "extra-" + i;
         input.maxLength = 500;
+        input.disabled = PUBLIC_SITE;
         l.append(input);
         return l;
     }));
@@ -364,6 +371,9 @@ function suggest() {
 }
 function openReport(r = null) {
     requireThat(store && mapMode !== "ward", "Open writable synthetic demo or private field workspace first");
+    if (workspace === "field") requireThat(world && !world.synthetic && !world.boundaryOnly,
+        "Load verified Ward 60 geography in Workspace before reporting");
+    demoImage = null;
     follow = r;
     source = selected ? "map": "manual";
     accuracy = null;
@@ -376,7 +386,11 @@ function openReport(r = null) {
         $("category").value = r.category;
         $("severity").value = r.severity;
     } $("observed").value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    const p = r ? r.observations.at(- 1).location: selected;
+    const p = r ? r.observations.at(- 1).location : (selected || (PUBLIC_SITE ? [72.8246, 19.1431] : null));
+    $("lat").readOnly = PUBLIC_SITE;
+    $("lon").readOnly = PUBLIC_SITE;
+    $("note").readOnly = PUBLIC_SITE;
+    if (PUBLIC_SITE) $("note").value = "Synthetic demonstration observation — not an actual civic condition";
     if (p) {
         $("lat").value = p[1];
         $("lon").value = p[0];
@@ -386,9 +400,16 @@ function openReport(r = null) {
 async function saveReport(draft = false) {
     requireThat(mapMode !== "ward", "Public geography is view-only");
     const category = $("category").value, p = locationFromInputs(), at = new Date($("observed").value).toISOString(), media = [], files = [...$("photos").files];
-    requireThat(files.length <= 4 && (!TEXT_ONLY.has(category) || files.length === 0) && (!PUBLIC_SITE || files.length === 0), "Invalid photographs");
+    requireThat(files.length <= 4 && (!TEXT_ONLY.has(category) || files.length === 0) &&
+        (workspace === "field" && !PUBLIC_SITE || files.length === 0), "Invalid photographs");
+    const boundaryStatus = membership(p, world?.ward);
+    requireThat(world && (boundaryStatus === "inside" || boundaryStatus === "boundary"),
+        "Select a point within the currently loaded ward or synthetic test boundary");
     const fields = Object.fromEntries(CAT[category].fields.map((f, i) => [f, $("extra-" + i).value]));
     requireThat($("note").value.trim(), "Observation is required");
+    if (demoImage && workspace === "evaluation" && !PUBLIC_SITE && !TEXT_ONLY.has(category)) {
+        media.push(await store.putImage(demoImage));
+    }
     for (const f of files) {
         const b = await imageBitmap(f);
         b.close();
@@ -397,11 +418,11 @@ async function saveReport(draft = false) {
         id: uuid(),
         at,
         condition: $("condition").value,
-        note: $("note").value.trim(),
+        note: PUBLIC_SITE ? "Synthetic demonstration observation — not an actual civic condition" : $("note").value.trim(),
         location: p,
         accuracy,
         source,
-        fields,
+        fields: PUBLIC_SITE ? {} : fields,
         media: [...new Set(media)]
     };
     if (follow) await append("observation", {
@@ -427,6 +448,7 @@ async function openCase(id) {
     body.replaceChildren(el("p", r.status + " · " + r.severity + " · " + r.id), button("Show on map", () => {
         $("case-dialog").close();
         show("map");
+        if (mapMode === "ward") return openWorkspace("evaluation").then(() => { map.focus(r.location); selectPoint(r.location); });
         map.focus(r.location);
         selectPoint(r.location);
     }), button("Add follow-up", () => {
@@ -514,6 +536,7 @@ async function openPrivacy(r, o, h) {
         crop: [0, 0, b.width, b.height],
         masks: [],
         scale,
+        revision: 0,
         preview: null
     };
     $("case-dialog").close();
@@ -522,7 +545,7 @@ async function openPrivacy(r, o, h) {
     $("privacy-dialog").showModal();
 }
 function invalidateApproval() {
-    if (editing) editing.preview = null;
+    if (editing) { editing.preview = null; editing.revision++; }
     $("final-preview").hidden = true;
     $("privacy-confirm").checked = false;
     $("privacy-confirm").disabled = true;
@@ -542,7 +565,11 @@ function editPoint(e) {
     return [(e.clientX - r.left) * c.width / r.width / editing.scale, (e.clientY - r.top) * c.height / r.height / editing.scale];
 }
 async function preparePreview() {
-    const canvas = flattened(original.bitmap, editing.crop, editing.masks), b = await png(canvas);
+    const session = editing;
+    const revision = session.revision;
+    const canvas = flattened(original.bitmap, session.crop, session.masks);
+    const b = await png(canvas);
+    requireThat(editing === session && session.revision === revision, "Evidence changed; prepare another preview");
     requireThat(b.size <= 8 * 1024 * 1024, "Derivative too large");
     editing.preview = b;
     $("final-preview").src = url(b);
@@ -553,12 +580,18 @@ async function preparePreview() {
 }
 async function approveExport() {
     requireThat(editing.preview && $("privacy-confirm").checked, "Review exact final pixels first");
-    const req = await requestFor(original.r.category, editing.preview, workspace === "evaluation", true), h = await store.putImage(editing.preview);
-    requireThat(h === req.image_sha256, "Image changed");
+    const session = editing;
+    const revision = session.revision;
+    const evidence = original;
+    const preview = session.preview;
+    const req = await requestFor(evidence.r.category, preview, workspace === "evaluation", true);
+    const h = await store.putImage(preview);
+    requireThat(editing === session && revision === session.revision && $("privacy-confirm").checked && h === req.image_sha256,
+        "Image or approval changed; review the current preview again");
     await append("privacy_approval", {
-        issue_id: original.r.id,
-        observation_id: original.o.id,
-        original_sha256: original.h,
+        issue_id: evidence.r.id,
+        observation_id: evidence.o.id,
+        original_sha256: evidence.h,
         category: req.category,
         image_sha256: h,
         package_id: req.package_id,
@@ -566,7 +599,7 @@ async function approveExport() {
     });
     download(req, req.package_id + ".processing-request.json");
     $("privacy-dialog").close();
-    original.bitmap.close();
+    original?.bitmap.close();
     original = null;
     editing = null;
     message("Approved derivative exported. Upload only to private MLOps.");
@@ -639,6 +672,12 @@ function bind() {
         }
     });
     $("category").onchange = categoryFields;
+    $("attach-demo-image").onclick = () => run(async () => {
+        requireThat(!PUBLIC_SITE && workspace === "evaluation" && !TEXT_ONLY.has($("category").value),
+            "Synthetic local image only");
+        demoImage = await syntheticEvidence();
+        $("demo-image-status").textContent = "Generated synthetic image attached";
+    });
     for (const id of ["lat", "lon", "observed"]) $(id).oninput = () => {
         if (id !== "observed") {
             source = "manual";
@@ -698,8 +737,9 @@ function bind() {
     }, workspace + "-events.json");
     $("inspection").onclick = () => run(async() => {
         requireThat(mapMode !== "ward", "Public geography is view-only");
-        requireThat(selected, "Select inspection point on map");
-        const note = prompt("Inspection note; no personal details");
+        requireThat(selected && world && ["inside", "boundary"].includes(membership(selected, world.ward)),
+            "Select inspection point within the current boundary");
+        const note = PUBLIC_SITE ? "Synthetic inspection" : prompt("Inspection note; no personal details");
         if (note) await append("inspection", {
             location: selected,
             note
@@ -760,7 +800,9 @@ function bind() {
             request.package_id = approval.package_id;
             requests.push(request);
         }
-        download({ schema: "cimumw60.request-batch.v1", requests }, "approved.processing-batch.json");
+        const envelope = { schema: "cimumw60.request-batch.v1", requests };
+        requireThat(JSON.stringify(envelope).length <= 128 * 1024 * 1024, "Export a smaller approved batch");
+        download(envelope, "approved.processing-batch.json");
         message("Approved pending request batch exported. Use private MLOps or local processing.");
     });
     $("privacy-dialog").addEventListener("close", () => {

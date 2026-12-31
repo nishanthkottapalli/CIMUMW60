@@ -49,6 +49,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run browser
+      - run: node tests/evidence-browser.mjs
       - name: Verify published boundary and attempt public OSM snapshot
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: node scripts/prepare-public-osm.mjs

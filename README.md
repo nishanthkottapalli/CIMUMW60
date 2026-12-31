@@ -1,6 +1,6 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-**v0.4.0 · evaluation candidate.** Local-first civic reporting and review using
+**v0.4.1 · evaluation candidate.** Local-first civic reporting and review using
 plain JSON, CSV, ordinary image files, Leaflet and Three.js. The public
 repository and GitHub Pages are for code and synthetic examples only.
 Private image processing lives in [CIMUMW60-MLOps](https://github.com/nishanthkottapalli/CIMUMW60-MLOps).
@@ -86,3 +86,24 @@ node scripts/verify-pages.mjs
 The code and CI configuration are implementation candidates. Browser,
 actual geography and field tests still require observed passing results.
 Do not infer success from workflow configuration or synthetic statistics.
+
+## v0.4.1 evidence workflow
+
+Use the public real-geography viewer or the separate synthetic demo. The local
+private field workspace requires loaded Ward 60 geography. Synthetic local
+reports accept only generated demo images; real photographs belong in field
+mode. The real public ward view does not contain simulated case markers.
+
+1. Create a private observation and select a local image.
+2. Open its privacy editor, crop and mask, inspect exact flattened PNG pixels.
+3. Approve the derivative; export individual requests or the pending batch.
+4. Process using the private MLOps local exchange CLI.
+5. Import the result or result-batch JSON into the durable review queue.
+6. Review each suggestion; no decision automatically changes the civic state.
+7. Optionally label separately approved pothole derivatives for training.
+
+The public build now attempts raw OSM, a verified previous snapshot, bounded
+OpenFreeMap display vectors and a Geofabrik extract. A boundary-only build is
+explicitly labelled degraded. Run the preparation script with --require-vectors
+for strict qualification. The electoral boundary is fetched from its pinned
+publisher rather than redistributed without a confirmed licence.
