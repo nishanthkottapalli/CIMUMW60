@@ -1,17 +1,17 @@
 /** Shared cartographic palette and layer vocabulary. */
 export const COLOURS = {
-    building: "#a2aeb5",
-    road: "#faf9f5",
-    footpath: "#b3a99a",
-    landuse: "#a9c6a0",
-    water: "#87b5d0",
-    tree: "#6b9d72",
-    barrier: "#a7998b",
-    poi: "#ba7838"
+    building: "#c7c7ca",
+    road: "#ffffff",
+    footpath: "#9c9ca1",
+    landuse: "#ced5ce",
+    water: "#c4d3df",
+    tree: "#a0b4a3",
+    barrier: "#9d9da0",
+    poi: "#727275"
 };
 
 export const LAYERS = [
-    { id: "boundary", label: "Ward boundary", colour: "#087d79" },
+    { id: "boundary", label: "Ward boundary", colour: "#444446" },
     { id: "road", label: "Roads", colour: COLOURS.road },
     { id: "footpath", label: "Footpaths", colour: COLOURS.footpath },
     { id: "building", label: "Buildings", colour: COLOURS.building },

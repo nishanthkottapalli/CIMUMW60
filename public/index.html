@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f7f8f6">
+    <meta name="theme-color" content="#ffffff">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://overpass.private.coffee https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
     <meta name="cimumw60-revision" content="local">
@@ -24,26 +24,30 @@
             <span class="brand-wordmark">CIMUMW60 <small>Civic Intelligence · Mumbai Ward 60</small></span>
         </a>
         <nav class="main-nav" aria-label="Main navigation">
-            <button data-page="map" aria-current="page">Explore map</button>
-            <button data-page="civic">Civic issues</button>
-            <button data-page="data">Data &amp; privacy</button>
+            <button data-page="civic">Report</button>
+            <button data-page="board">Live board</button>
+            <button data-page="map" aria-current="page">Map</button>
         </nav>
-        <button id="private-report" class="primary report-button">
-            <span aria-hidden="true">+</span> Report an issue
-        </button>
     </header>
     <main id="main">
         <section id="page-map" class="page">
             <div class="page-heading">
                 <div>
                     <div class="eyebrow">Mumbai / Electoral ward 60</div>
-                    <h1>Explore your neighbourhood</h1>
-                    <p>Streets, buildings and public spaces within and around the ward.</p>
+                    <h1>Ward 60 map</h1>
+                    <p>Explore your neighbourhood in 3D. Report a condition, or follow reviewed civic cases.</p>
                 </div>
                 <span class="public-label"><span aria-hidden="true" class="status-dot"></span> Public map</span>
             </div>
             <div class="explorer">
-                <aside class="explore-panel" aria-label="Explore and filter the map">
+                <aside class="explore-panel" aria-label="Civic hotspots and map tools">
+                    <section class="panel-section hotspot-section">
+                        <h2>Worst spots</h2>
+                        <p id="hotspot-state" class="muted">No approved hotspot data published.</p>
+                        <p class="help">The community map shows only reviewed, generalised locations. Exact issue pins and evidence stay private.</p>
+                        <button class="primary wide" data-open-page="civic">Report a problem</button>
+                        <button class="text-button" data-open-page="board">View live board</button>
+                    </section>
                     <div class="panel-section search-section">
                         <h2>Find a place</h2>
                         <label class="search-field" for="place-search">
@@ -69,23 +73,17 @@
                             <button id="copy-coordinates">Copy coordinates</button>
                         </div>
                     </div>
-                    <details class="panel-section layers-section" open>
+                    <details class="panel-section layers-section">
                         <summary>Map layers <span class="muted">Visibility</span></summary>
                         <div id="layer-list" class="layer-list"></div>
                         <button class="text-button" id="restore-layers">Reset layers</button>
                     </details>
-                    <div class="panel-section civic-section">
-                        <div class="eyebrow">Civic intelligence</div>
-                        <h2>No public observations yet</h2>
-                        <p>Submitted field records remain private until explicitly reviewed for publication. No reports does not mean no problems.</p>
-                        <button class="secondary wide" data-open-page="civic">Browse 21 issue categories</button>
-                    </div>
                 </aside>
                 <div class="map-card">
                     <div class="map-toolbar">
                         <div class="segmented" role="group" aria-label="Map view">
-                            <button id="mode2d" aria-pressed="true">2D</button>
                             <button id="mode3d" aria-pressed="false" disabled>3D</button>
+                            <button id="mode2d" aria-pressed="true">2D</button>
                         </div>
                         <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
                         <button id="map-search-shortcut" class="quiet-button mobile-shortcut" type="button">Search</button>
@@ -125,6 +123,7 @@
                         </div>
                         <button id="map-inspect-selection" class="secondary" type="button">Details</button>
                     </div>
+                    <p id="map-fallback" class="map-fallback" role="status" hidden></p>
                     <div class="map-bottom">
                         <div>
                             <p id="geo-label">Loading the published 2025 electoral boundary</p>
@@ -136,26 +135,49 @@
             </div>
         </section>
         <section id="page-civic" class="page content-page" hidden>
-            <div class="page-heading">
-                <div>
-                    <div class="eyebrow">Civic intelligence / Issue guide</div>
-                    <h1>Civic issues</h1>
-                    <p>Understand what can be observed and documented responsibly.</p>
+            <div class="report-intro">
+                <p class="eyebrow">CIMUMW60 · A citizens' reporting website</p>
+                <h1>Raise your voice.<br>Report a problem.</h1>
+                <p>No app. No login. No name. Choose what you observed.</p>
+                <div class="report-flow" aria-label="Three steps to report">
+                    <span><b>1.</b> Snap <small>Optional, redacted evidence</small></span>
+                    <span><b>2.</b> Pick <small>Choose the problem</small></span>
+                    <span><b>3.</b> Send <small>Pin the issue and submit</small></span>
                 </div>
-                <button class="secondary" data-open-page="map">Back to map</button>
+                <div class="report-intro-actions">
+                    <button id="private-report" class="primary" type="button">Start a report</button>
+                    <button id="track-report" class="secondary" type="button">Track a report</button>
+                </div>
+                <p class="help" id="report-availability">Online reporting is not yet configured.</p>
             </div>
-            <section class="empty-card">
-                <span class="empty-symbol" aria-hidden="true">⌑</span>
-                <div>
-                    <h2>No observations published</h2><p id="board-link-label"><a id="open-google-board" hidden rel="noopener noreferrer">Open reviewed live board</a></p>
-                    <p>The public register contains no actual field reports at this time. It is not an assessment of the ward's cleanliness, road condition or compliance.</p>
-                </div>
-            </section>
             <div class="content-toolbar">
-                <div><h2>What to observe</h2><p class="muted">21 supported categories · human verification required</p></div>
+                <div><h2>What do you want to report?</h2><p class="muted">21 problems in three sections</p></div>
                 <input type="search" id="category-search" placeholder="Find an issue category" aria-label="Search issue categories" autocomplete="off">
             </div>
             <div id="category-groups" class="category-groups"></div>
+        </section>
+        <section id="page-board" class="page content-page" hidden>
+            <div class="page-heading">
+                <div>
+                    <p class="eyebrow">CIMUMW60 · Public accountability</p>
+                    <h1>Live board</h1>
+                    <p>Track reviewed complaints from reporting through verified resolution.</p>
+                </div>
+            </div>
+            <div class="board-metrics" aria-label="Published case metrics">
+                <div><strong>—</strong><span>Reported</span></div>
+                <div><strong>—</strong><span>Unresolved</span></div>
+                <div><strong>—</strong><span>Resolved</span></div>
+                <div><strong>—</strong><span>Typical time to fix</span></div>
+            </div>
+            <section class="empty-card">
+                <div>
+                    <h2 id="board-heading">No observations published</h2>
+                    <p id="board-note">The live publication service is not yet configured. Counts and timings will appear only from approved real cases.</p>
+                    <a class="primary link-button" id="open-google-board" hidden rel="noopener noreferrer">Open current live board</a>
+                </div>
+            </section>
+            <p class="board-privacy">Public: street or landmark, problem, responsible office and status. Private: exact location, notes, tracking codes and evidence.</p>
         </section>
         <section id="page-data" class="page content-page" hidden>
             <div class="page-heading">
@@ -207,8 +229,9 @@
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
-        <span>Ward 60 · Civic Intelligence Mumbai</span>
-        <span>v0.5.1 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
+        <button class="text-button" data-page="data">Data &amp; privacy</button>
+        <span>v0.5.2 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>
