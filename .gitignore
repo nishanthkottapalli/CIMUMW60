@@ -10,3 +10,6 @@ __pycache__/
 .env*
 
 build/
+
+*.admin-intake.json
+private-intake/

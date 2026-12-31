@@ -53,7 +53,10 @@ jobs:
       - name: Verify published boundary and require public OSM snapshot
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: node scripts/prepare-public-osm.mjs --require-vectors
-      - run: npm run build:pages
+      - name: Build public site with configured intake endpoint
+        env:
+          CIMUMW60_INTAKE_URL: ${{ vars.CIMUMW60_INTAKE_URL }}
+        run: npm run build:pages
       - name: Verify public build and required geography
         env:
           REQUIRE_PUBLIC_GEOGRAPHY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && '1' || '0' }}
