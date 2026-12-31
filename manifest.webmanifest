@@ -1,0 +1,17 @@
+{
+  "name": "Civic Intelligence Mumbai Ward 60",
+  "short_name": "CIMUMW60",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101d25",
+  "theme_color": "#182b35",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
