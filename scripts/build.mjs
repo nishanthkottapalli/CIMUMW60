@@ -4,10 +4,11 @@ import {fixtures} from "../src/fixtures.mjs";
 import {replay,csv,geojson,analytics} from "../src/domain.mjs";
 const pub=process.argv.includes("--pages");
 const root=pub?"_site":"vendor";
-if(pub){await fs.rm(root,{recursive:true,force:true});await fs.mkdir(root);for(const f of ["index.html","styles","src","manifest.webmanifest","service-worker.js","assets"])await fs.cp(f,path.join(root,f),{recursive:true});await fs.writeFile(path.join(root,"src/site-mode.mjs"),"export const PUBLIC_SITE = true;\n");await fs.writeFile(path.join(root,".nojekyll"),"");}
+if(pub){await fs.rm(root,{recursive:true,force:true});await fs.mkdir(root);for(const f of ["index.html","styles/main.css","src/app.mjs","src/domain.mjs","src/files.mjs","src/geography.mjs","src/maps.mjs","src/privacy.mjs","src/fixtures.mjs","src/site-mode.mjs","manifest.webmanifest","service-worker.js","assets/icon.svg"]){const dst=path.join(root,f);await fs.mkdir(path.dirname(dst),{recursive:true});await fs.copyFile(f,dst);}await fs.writeFile(path.join(root,"src/site-mode.mjs"),"export const PUBLIC_SITE = true;\n");await fs.writeFile(path.join(root,".nojekyll"),"");}
 const vendor=pub?path.join(root,"vendor"):"vendor";
 await fs.mkdir(path.join(vendor,"leaflet"),{recursive:true});await fs.mkdir(path.join(vendor,"three"),{recursive:true});
-for(const file of ["leaflet.esm.js","leaflet.css","images"])await fs.cp(path.join("node_modules/leaflet/dist",file),path.join(vendor,"leaflet",file),{recursive:true});
+for(const file of ["leaflet.css","images"])await fs.cp(path.join("node_modules/leaflet/dist",file),path.join(vendor,"leaflet",file),{recursive:true});
+await fs.copyFile("node_modules/leaflet/dist/leaflet-src.esm.js",path.join(vendor,"leaflet/leaflet.esm.js"));
 await fs.copyFile("node_modules/leaflet/LICENSE",path.join(vendor,"leaflet/LICENSE"));
 for(const f of ["three.module.js","three.core.js"])await fs.copyFile(path.join("node_modules/three/build",f),path.join(vendor,"three",f));
 await fs.copyFile("node_modules/three/LICENSE",path.join(vendor,"three/LICENSE"));

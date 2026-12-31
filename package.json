@@ -6,10 +6,15 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build.mjs",
-    "start": "python3 -m http.server 8080 --bind 127.0.0.1"
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "browser": "node tests/browser.mjs",
+    "build:pages": "node scripts/build.mjs --pages"
   },
   "dependencies": {
     "leaflet": "1.9.4",
     "three": "0.180.0"
+  },
+  "devDependencies": {
+    "playwright": "1.55.0"
   }
 }
