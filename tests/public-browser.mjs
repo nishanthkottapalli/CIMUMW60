@@ -1,3 +1,4 @@
+/** Exercise the actual public build, including mobile map navigation. */
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -5,8 +6,58 @@ import assert from "node:assert/strict";
 import { BOUNDARY_URL } from "../src/public-geography.mjs";
 
 const base = "http://127.0.0.1:8769/";
-const server = spawn("python3", ["-m", "http.server", "8769", "--bind", "127.0.0.1", "--directory", "_site"], { stdio: "ignore" });
+const server = spawn("python3", ["-m", "http.server", "8769",
+    "--bind", "127.0.0.1", "--directory", "_site"], { stdio: "ignore" });
 let browser;
+
+let boundary = {
+    type: "FeatureCollection", features: [{
+        type: "Feature",
+        properties: {
+            ward_no: "60", source_properties: { WARD_NO: 60 },
+            dataset_id: "mumbai_electoral_2025_pdf",
+            boundary_vintage: "2025-10-03", geometry_valid: true
+        },
+        geometry: { type: "Polygon", coordinates: [[
+            [72.82, 19.129], [72.83, 19.129], [72.83, 19.153],
+            [72.82, 19.153], [72.82, 19.129]
+        ]] }
+    }]
+};
+let verifiedSnapshot = false;
+
+try {
+    boundary = JSON.parse(await fs.readFile("build/verified-ward60.json", "utf8"));
+    await fs.access("_site/data/public-geography/osm.json");
+    verifiedSnapshot = true;
+} catch (error) {
+    if (error.code !== "ENOENT") throw error;
+}
+
+async function openContext(options) {
+    const context = await browser.newContext(options);
+    await context.route(BOUNDARY_URL, route => route.fulfill({
+        status: 200, contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
+    }));
+    await context.route("https://tile.openstreetmap.org/**", route => route.abort());
+    // No external OSM vector requests from the UI test. Actual acquisition
+    // and checksum validation were performed in the build step.
+    await context.route("https://overpass.private.coffee/**", route => route.abort());
+    await context.route("https://nishanthkottapalli.github.io/**", route => route.abort());
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(base);
+    await page.waitForFunction(() =>
+        document.querySelector("#engine").textContent.includes("Leaflet") &&
+        document.querySelector("#map-loading").hidden
+    );
+    return { context, page, errors };
+}
+
+const resolution = page => page.locator("#map-scale").getAttribute("data-resolution").then(Number);
+
 try {
     for (let attempt = 0; attempt < 50; attempt++) {
         try { if ((await fetch(base)).ok) break; } catch {}
@@ -16,67 +67,99 @@ try {
         headless: true,
         args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
     });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    // External geography is exercised in the separate source-verification
-    // step. Here use a deterministic response in the publisher's schema.
-    // Do not request OSM tiles from an automated test.
-    let boundary = {
-        type: "FeatureCollection",
-        features: [{
-            type: "Feature",
-            properties: {
-                ward_no: "60", source_properties: { WARD_NO: 60 },
-                dataset_id: "mumbai_electoral_2025_pdf",
-                boundary_vintage: "2025-10-03", geometry_valid: true
-            },
-            geometry: { type: "Polygon", coordinates: [[
-                [72.82, 19.129], [72.83, 19.129], [72.83, 19.153],
-                [72.82, 19.153], [72.82, 19.129]
-            ]] }
-        }]
-    };
-    let verifiedSnapshot = false;
-    try {
-        boundary = JSON.parse(await fs.readFile("build/verified-ward60.json", "utf8"));
-        await fs.access("_site/data/public-geography/osm.json");
-        verifiedSnapshot = true;
-    } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-    }
-    await context.route(BOUNDARY_URL, route => route.fulfill({
-        status: 200, contentType: "application/json",
-        headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
-    }));
-    await context.route("https://tile.openstreetmap.org/**", route => route.abort());
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    await page.goto(base);
-    await page.waitForFunction(() => document.querySelector("#ward-map").classList.contains("active") &&
-        document.querySelector("#geo-label").textContent.includes("Ward 60") &&
-        document.querySelector("#engine").textContent.includes("Leaflet"));
+    const { context, page, errors } = await openContext({ viewport: { width: 1280, height: 820 } });
+    assert.equal(await page.locator("#page-map").isVisible(), true);
+    assert.equal(await page.locator("#page-civic").isVisible(), false);
+    assert.match(await page.locator("#geo-label").textContent(), /Ward|ward/);
+    const before = await resolution(page);
+    await page.locator("#map-zoom-in").click();
+    await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) < previous, before);
+    await page.locator("#map-fit").click();
+
     if (verifiedSnapshot) {
-        await page.waitForFunction(() => document.querySelector("#status").textContent.includes("2D and 3D are available"), {}, { timeout: 60000 });
         assert.equal(await page.locator("#mode3d").isEnabled(), true);
         await page.locator("#mode3d").click();
-        await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Three.js"), { timeout: 60000 });
+        await page.waitForFunction(() =>
+            document.querySelector("#engine").textContent.includes("Three.js") &&
+            document.querySelector("#map-loading").hidden, {}, { timeout: 60000 });
         assert.equal(await page.locator("#map canvas").count() > 0, true);
+        const initial = await resolution(page);
+        await page.locator("#map-zoom-in").click();
+        await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) < previous, initial);
+        const zoomed = await resolution(page);
+        await page.locator("#map-zoom-out").click();
+        await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) > previous, zoomed);
+        await page.locator("#map-rotate-right").click();
+        await page.waitForFunction(() => document.querySelector("#map-bearing").textContent.includes("30"));
+        await page.locator("#map-north").click();
+        await page.waitForFunction(() => document.querySelector("#map-bearing").textContent === "0° N");
+        const tilt = await page.locator("#map-tilt").textContent();
+        await page.locator("#map-tilt").click();
+        await page.waitForFunction(previous => document.querySelector("#map-tilt").textContent !== previous, tilt);
+        const building = page.locator('[data-map-layer="building"]');
+        await building.uncheck();
+        assert.equal(await building.isChecked(), false);
+        await page.locator("#restore-layers").click();
+        assert.equal(await building.isChecked(), true);
+        await page.locator("#map-fit").click();
         await page.locator("#mode2d").click();
-        await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet"));
-        console.log("Verified real-source boundary and bundled road/building snapshot rendered in both engines.");
+        await page.waitForFunction(() =>
+            document.querySelector("#engine").textContent.includes("Leaflet") &&
+            document.querySelector("#map-loading").hidden);
+        console.log("Actual Ward 60 geometry rendered in both engines; zoom, rotate, north, tilt and layer controls passed.");
     }
-    assert.equal(await page.locator("#new-report").isDisabled(), true);
-    assert.equal(await page.locator("#field").isDisabled(), true);
-    await page.locator("#demo-map").click();
-    await page.waitForFunction(() => document.querySelector("#demo-map").classList.contains("active") &&
-        document.querySelector("#engine").textContent.includes("Leaflet"));
-    await page.locator("#new-report").click();
-    assert.equal(await page.locator("#photos").isDisabled(), true);
-    assert.equal(await page.locator("#note").getAttribute("readonly"), "");
-    assert.equal(await page.locator("#attach-demo-image").isVisible(), false);
-    await page.locator('[data-close="report-dialog"]').click();
+
+    await page.locator('[data-page="civic"]').click();
+    assert.match(await page.locator("#page-civic").textContent(), /No observations published/);
+    assert.equal(await page.locator(".category-item").count(), 21);
+    await page.locator("#category-search").fill("Pothole");
+    assert.equal(await page.locator(".category-item").count(), 1);
+    await page.locator('[data-page="data"]').click();
+    assert.match(await page.locator("#page-data").textContent(), /Not published/);
+    await page.locator("#private-report").click();
+    assert.equal(await page.locator("#reporting-guide").isVisible(), true);
+    await page.locator("#close-reporting").click();
+    assert.equal(await page.locator("#reporting-guide").isVisible(), false);
+    assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);
+    for (const forbidden of ["data/issues.json", "data/chronology.json", "src/fixtures.mjs", "src/app.mjs"]) {
+        assert.equal((await context.request.get(base + forbidden)).status(), 404);
+    }
     assert.deepEqual(errors, []);
-    console.log("Public Ward 60 view, synthetic isolation and public media restriction passed.");
+    await context.close();
+
+    const mobile = await openContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await mobile.page.locator("#map-zoom-in").isVisible(), true);
+    if (verifiedSnapshot) {
+        await mobile.page.locator("#mode3d").click();
+        await mobile.page.waitForFunction(() =>
+            document.querySelector("#engine").textContent.includes("Three.js") &&
+            document.querySelector("#map-loading").hidden, {}, { timeout: 60000 });
+        const initial = await resolution(mobile.page);
+        await mobile.page.locator("#map-zoom-in").tap();
+        await mobile.page.waitForFunction(previous =>
+            Number(document.querySelector("#map-scale").dataset.resolution) < previous, initial);
+
+        // Use Chromium touch emulation for a true two-pointer pinch.
+        const cdp = await mobile.context.newCDPSession(mobile.page);
+        const box = await mobile.page.locator("#map canvas").boundingBox();
+        const centreX = Math.round(box.x + box.width / 2);
+        const centreY = Math.round(box.y + box.height / 2);
+        const pinchStart = await resolution(mobile.page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [
+            { x: centreX - 25, y: centreY, id: 1 }, { x: centreX + 25, y: centreY, id: 2 }
+        ] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [
+            { x: centreX - 60, y: centreY, id: 1 }, { x: centreX + 60, y: centreY, id: 2 }
+        ] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await mobile.page.waitForFunction(previous =>
+            Number(document.querySelector("#map-scale").dataset.resolution) < previous, pinchStart);
+        console.log("Mobile 3D zoom buttons and two-finger pinch passed.");
+    }
+    assert.deepEqual(mobile.errors, []);
+    await mobile.context.close();
+    console.log("Public map-first UX, empty civic publication, 21-category guide and mobile layout passed.");
 } finally {
     await browser?.close();
     server.kill();

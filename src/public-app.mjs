@@ -1,0 +1,378 @@
+/**
+ * Read-only public experience. Deliberately independent of OPFS, fixtures,
+ * field observation controllers and the private MLOps exchange.
+ */
+import { leafletMap, threeMap } from "./maps.mjs";
+import { createMapNavigation } from "./map-navigation.mjs";
+import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
+import { loadPublishedBoundary, loadPublishedVectors, boundaryWorld, VINTAGE } from "./public-geography.mjs";
+import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
+import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
+
+const $ = id => document.getElementById(id);
+const state = {
+    page: "map",
+    mode: "2d",
+    map: null,
+    world: null,
+    boundary: null,
+    selection: null,
+    selectedFeature: null,
+    layers: defaultLayers(),
+    onlineTiles: true,
+    loading: false
+};
+const navigation = createMapNavigation(() => state.map);
+let toastTimer;
+
+function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+}
+
+function toast(text) {
+    $("toast").textContent = text;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").hidden = true; }, 3500);
+}
+
+function status(text, loading = false) {
+    $("map-toolbar-status").textContent = text;
+    $("map-loading").textContent = text;
+    $("map-loading").hidden = !loading;
+}
+
+function showPage(page) {
+    if (!["map", "civic", "data"].includes(page)) page = "map";
+    state.page = page;
+    document.querySelectorAll(".page").forEach(element => {
+        element.hidden = element.id !== "page-" + page;
+    });
+    document.querySelectorAll("[data-page]").forEach(button => {
+        if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+    });
+    if (page === "map") requestAnimationFrame(() => state.map?.resize());
+    if (page === "data") renderData();
+    window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function renderLayers() {
+    $("layer-list").replaceChildren();
+    const available = new Set(state.world?.vectors.features.map(item => item.properties.layer));
+    if (state.world) available.add("boundary");
+    for (const layer of LAYERS.filter(item => item.id !== "issues")) {
+        if (!available.has(layer.id)) continue;
+        const row = node("label", undefined, "layer-item");
+        const swatch = node("span", undefined, "swatch");
+        swatch.style.background = layer.colour;
+        swatch.setAttribute("aria-hidden", "true");
+        const checkbox = node("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = state.layers[layer.id] !== false;
+        checkbox.dataset.mapLayer = layer.id;
+        checkbox.addEventListener("change", () => {
+            state.layers[layer.id] = checkbox.checked;
+            state.map?.setLayers(state.layers);
+        });
+        row.append(swatch, node("span", layer.label), checkbox);
+        $("layer-list").append(row);
+    }
+    if (!available.size) $("layer-list").append(node("p", "Map layers are loading.", "help"));
+}
+
+function clearSelection() {
+    state.selection = null;
+    state.selectedFeature = null;
+    state.map?.setSelection(null);
+    $("selection-info").replaceChildren(
+        node("p", "Select a road, building or point on the map to inspect it.", "selection-empty")
+    );
+    $("selection-actions").hidden = true;
+    $("clear-selection").hidden = true;
+}
+
+function selectPoint(point, feature) {
+    state.selection = point;
+    state.selectedFeature = feature || null;
+    state.map?.setSelection(point);
+    const detail = node("div", undefined, "selection-detail");
+    const inside = membership(point, state.world?.ward);
+    detail.append(
+        node("strong", feature ? featureName(feature) : "Selected map point"),
+        node("p", inside === "inside" ? "Inside approximate ward boundary" :
+            inside === "boundary" ? "On approximate ward boundary" :
+                inside === "outside" ? "Outside ward boundary" : "Ward boundary unavailable"),
+        node("p", point[1].toFixed(6) + ", " + point[0].toFixed(6))
+    );
+    if (feature) {
+        const layer = LAYERS.find(item => item.id === feature.properties.layer);
+        if (layer) detail.append(node("p", layer.label));
+        if (feature.properties.layer === "building") {
+            const measurement = height(feature.properties.tags);
+            detail.append(node("p", measurement.value + " m · " + measurement.source));
+        }
+        detail.append(node("p", feature.properties.tile_derived ?
+            "Tile-derived display geometry" : "OpenStreetMap mapped feature"));
+    }
+    $("selection-info").replaceChildren(detail);
+    $("selection-actions").hidden = false;
+    $("clear-selection").hidden = false;
+}
+
+function updateControls() {
+    $("mode2d").setAttribute("aria-pressed", String(state.mode === "2d"));
+    $("mode3d").setAttribute("aria-pressed", String(state.mode === "3d"));
+    $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
+    $("mode2d").disabled = state.loading;
+    $("osm-tiles").hidden = state.mode === "3d";
+    $("osm-tiles").setAttribute("aria-pressed", String(state.onlineTiles));
+    $("osm-tiles").textContent = state.onlineTiles ? "Hide street basemap" : "Street basemap";
+    $("load-vectors").hidden = state.loading || !!(state.world && !state.world.boundaryOnly);
+    navigation.update();
+}
+
+async function renderMap(preserveView = false) {
+    const previous = state.map;
+    const view = preserveView ? previous?.getView() : null;
+    state.map = null;
+    previous?.dispose();
+    $("map").replaceChildren();
+
+    const options = {
+        view,
+        onlineTiles: state.onlineTiles,
+        onViewChange: navigation.update
+    };
+
+    try {
+        state.map = state.mode === "3d"
+            ? await threeMap($("map"), state.world, selectPoint, options)
+            : await leafletMap($("map"), state.world, selectPoint, options);
+    } catch (error) {
+        state.mode = "2d";
+        $("map").replaceChildren();
+        state.map = await leafletMap($("map"), state.world, selectPoint, options);
+        toast("3D is unavailable on this device; showing the 2D map.");
+    }
+
+    state.map.setLayers(state.layers);
+    state.map.setSelection(state.selection);
+    $("engine").textContent = state.map.label;
+    $("tile-credit").hidden = !state.world?.vectors.tileDerived;
+    updateControls();
+}
+
+async function loadMap() {
+    if (state.loading) return;
+    state.loading = true;
+    state.mode = "2d";
+    updateControls();
+    try {
+        if (!state.map) {
+            status("Opening public basemap", true);
+            await renderMap();
+        }
+
+        status("Loading the Ward 60 boundary", true);
+        state.boundary = state.boundary || await loadPublishedBoundary();
+        state.world = boundaryWorld(state.boundary);
+        $("geo-label").textContent = "2025 electoral boundary · approximate";
+        await renderMap();
+
+        status("Loading roads and building footprints", true);
+        const geography = await loadPublishedVectors(state.boundary);
+        state.world = buildWorld(geography);
+        // Vector rendering is the default once the real data has loaded.
+        state.onlineTiles = false;
+        await renderMap();
+        $("geo-label").textContent = "Ward 60 · 3 Oct 2025 electoral boundary · OSM vectors";
+        status("Map ready");
+    } catch (error) {
+        if (!state.boundary) {
+            $("geo-label").textContent = "Ward outline unavailable · public basemap only";
+            status("Boundary unavailable — retry");
+        } else {
+            $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
+            status("Vector data unavailable — retry");
+        }
+        console.warn("Geographic data:", error.message);
+    } finally {
+        state.loading = false;
+        $("map-loading").hidden = true;
+        updateControls();
+        renderLayers();
+        renderData();
+        searchPlaces();
+    }
+}
+
+async function changeMode(mode) {
+    if (state.loading || state.mode === mode) return;
+    if (mode === "3d" && (!state.world || state.world.boundaryOnly)) return;
+    state.mode = mode;
+    state.loading = true;
+    updateControls();
+    status("Changing map view", true);
+    try {
+        await renderMap(true);
+        status("Map ready");
+    } finally {
+        state.loading = false;
+        updateControls();
+        $("map-loading").hidden = true;
+    }
+}
+
+function placePoint(feature) {
+    if (feature.geometry.type === "Point") return feature.geometry.coordinates;
+    const [west, south, east, north] = bounds(points(feature.geometry));
+    return [(west + east) / 2, (south + north) / 2];
+}
+
+function searchPlaces() {
+    const query = $("place-search").value.trim().toLowerCase();
+    const results = $("place-results");
+    results.replaceChildren();
+
+    const named = (state.world?.vectors.features || []).filter(feature =>
+        feature.properties.tags?.name || feature.properties.tags?.["name:en"]
+    );
+    $("place-search-hint").textContent = named.length
+        ? "Search " + named.length.toLocaleString("en-IN") + " named mapped features, locally."
+        : "Named features depend on the available OSM source. You can also select a point on the map.";
+
+    if (!query) return;
+    const matches = named.filter(feature => featureName(feature).toLowerCase().includes(query));
+    const unique = new Map();
+    for (const item of matches) {
+        const key = featureName(item) + "|" + item.properties.layer;
+        if (!unique.has(key)) unique.set(key, item);
+    }
+
+    for (const feature of [...unique.values()].slice(0, 8)) {
+        const button = node("button", featureName(feature), "search-result");
+        const layer = LAYERS.find(item => item.id === feature.properties.layer);
+        button.append(node("small", layer?.label || "Mapped place"));
+        button.onclick = () => {
+            const point = placePoint(feature);
+            state.layers[feature.properties.layer] = true;
+            state.map?.setLayers(state.layers);
+            renderLayers();
+            selectPoint(point, feature);
+            state.map?.focus(point);
+            results.replaceChildren();
+            $("map").scrollIntoView({ block: "nearest" });
+        };
+        results.append(button);
+    }
+    if (!unique.size) results.append(node("p", "No named mapped feature matches this search.", "help"));
+}
+
+function renderCategories() {
+    const query = $("category-search").value.trim().toLowerCase();
+    const target = $("category-groups");
+    target.replaceChildren();
+    const groups = [...new Set(TAXONOMY.map(item => item.group))];
+    for (const group of groups) {
+        const matches = TAXONOMY.filter(item => item.group === group &&
+            (item.name + " " + item.id).toLowerCase().includes(query));
+        if (!matches.length) continue;
+        const section = node("section", undefined, "category-group");
+        section.append(node("h2", group));
+        for (const category of matches) {
+            const article = node("article", undefined, "category-item");
+            const heading = node("h3");
+            heading.append(node("span", category.id, "category-code"), document.createTextNode(category.name));
+            article.append(heading, node("p", TEXT_ONLY.has(category.id)
+                ? "Text observation only · no person-identifying images"
+                : "Text and privacy-reviewed condition evidence"));
+            section.append(article);
+        }
+        target.append(section);
+    }
+    if (!target.children.length) target.append(node("p", "No matching issue categories.", "muted"));
+}
+
+function renderData() {
+    const features = state.world?.vectors.features || [];
+    $("geo-stats").replaceChildren();
+    if (!features.length) {
+        $("source-status").textContent = "Road and building geometry is not loaded.";
+        $("source-date").textContent = "No vector snapshot available.";
+        return;
+    }
+    $("source-status").textContent = state.world.vectors.tileDerived
+        ? "OpenStreetMap-derived display geometry via OpenFreeMap"
+        : "OpenStreetMap road, building and public-space vectors";
+    for (const [label, count] of [
+        ["Road vectors", features.filter(item => item.properties.layer === "road").length],
+        ["Building features", features.filter(item => item.properties.layer === "building").length]
+    ]) {
+        const stat = node("div", undefined, "geo-stat");
+        stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
+        $("geo-stats").append(stat);
+    }
+    $("source-date").textContent = "Electoral vintage: " + VINTAGE +
+        (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable");
+}
+
+function bind() {
+    navigation.bind();
+    document.querySelectorAll("[data-page], [data-open-page]").forEach(button => {
+        button.onclick = () => showPage(button.dataset.page || button.dataset.openPage);
+    });
+    document.querySelector(".brand").onclick = event => { event.preventDefault(); showPage("map"); };
+    $("mode2d").onclick = () => changeMode("2d");
+    $("mode3d").onclick = () => changeMode("3d");
+    $("load-vectors").onclick = loadMap;
+    $("osm-tiles").onclick = () => {
+        if (state.mode !== "2d") return;
+        state.onlineTiles = !state.onlineTiles;
+        state.map?.setOnlineTiles(state.onlineTiles);
+        updateControls();
+    };
+    $("restore-layers").onclick = () => {
+        state.layers = defaultLayers();
+        state.map?.setLayers(state.layers);
+        renderLayers();
+    };
+    $("clear-selection").onclick = clearSelection;
+    $("zoom-selected").onclick = () => state.selection && state.map?.focus(state.selection);
+    $("copy-coordinates").onclick = async () => {
+        if (!state.selection) return;
+        const text = state.selection[1].toFixed(6) + ", " + state.selection[0].toFixed(6);
+        try {
+            await navigator.clipboard.writeText(text);
+            toast("Coordinates copied");
+        } catch {
+            toast("Coordinates: " + text);
+        }
+    };
+    $("place-search").oninput = searchPlaces;
+    $("category-search").oninput = renderCategories;
+    $("private-report").onclick = () => $("reporting-guide").showModal();
+    $("close-reporting").onclick = () => $("reporting-guide").close();
+}
+
+async function init() {
+    bind();
+    renderCategories();
+    renderLayers();
+    showPage("map");
+    await loadMap();
+    if (isSecureContext && navigator.serviceWorker) {
+        navigator.serviceWorker.register("./service-worker.js").catch(error =>
+            console.warn("Offline cache:", error.message)
+        );
+    }
+}
+
+init().catch(error => {
+    status("Map could not initialise — retry");
+    $("load-vectors").hidden = false;
+    console.error(error);
+});

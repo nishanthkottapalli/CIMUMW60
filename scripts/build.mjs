@@ -1,65 +1,70 @@
+/** Publish an explicitly read-only public map, not the private application. */
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-    fixtures
-} from "../src/fixtures.mjs";
-import {
-    replay,
-    csv,
-    geojson,
-    analytics
-} from "../src/domain.mjs";
-const pub = process.argv.includes("--pages");
-const root = pub ? "_site": "vendor";
-if (pub) {
-    await fs.rm(root, {
-        recursive: true,
-        force: true
-    });
-    await fs.mkdir(root);
-    for (const f of ["index.html", "styles/main.css", "src/app.mjs", "src/domain.mjs", "src/taxonomy.mjs", "src/validation.mjs", "src/lifecycle.mjs", "src/review-model.mjs", "src/review-controller.mjs", "src/analytics.mjs", "src/files.mjs", "src/geography.mjs", "src/public-geography.mjs", "src/maps.mjs", "src/privacy.mjs", "src/fixtures.mjs", "src/synthetic-evidence.mjs", "src/site-mode.mjs", "manifest.webmanifest", "service-worker.js", "assets/icon.svg"]) {
-        const dst = path.join(root, f);
-        await fs.mkdir(path.dirname(dst), {
-            recursive: true
-        });
-        await fs.copyFile(f, dst);
-    } await fs.writeFile(path.join(root, "src/site-mode.mjs"), "export const PUBLIC_SITE = true;\n");
-    await fs.writeFile(path.join(root, ".nojekyll"), "");
+
+const publicBuild = process.argv.includes("--pages");
+const output = publicBuild ? "_site" : ".";
+const vendor = path.join(output, "vendor");
+
+async function copy(source, destination) {
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.copyFile(source, destination);
 }
-const vendor = pub ? path.join(root, "vendor"): "vendor";
-await fs.mkdir(path.join(vendor, "leaflet"), {
-    recursive: true
-});
-await fs.mkdir(path.join(vendor, "three"), {
-    recursive: true
-});
-for (const file of ["leaflet.css", "images"]) await fs.cp(path.join("node_modules/leaflet/dist", file), path.join(vendor, "leaflet", file), {
-    recursive: true
-});
-await fs.copyFile("node_modules/leaflet/dist/leaflet-src.esm.js", path.join(vendor, "leaflet/leaflet.esm.js"));
-await fs.copyFile("node_modules/leaflet/LICENSE", path.join(vendor, "leaflet/LICENSE"));
-for (const f of ["three.module.js", "three.core.js"]) await fs.copyFile(path.join("node_modules/three/build", f), path.join(vendor, "three", f));
-await fs.copyFile("node_modules/three/LICENSE", path.join(vendor, "three/LICENSE"));
-if (pub) {
-    const s = replay(fixtures(), "evaluation");
-    await fs.mkdir("_site/data");
-    for (const [f, v] of [["chronology.json", fixtures()], ["issues.json", s.records], ["issues.geojson", geojson(s.records)], ["analytics.json", analytics(s.records)]]) await fs.writeFile("_site/data/" + f, JSON.stringify(v, null, 2));
-    await fs.writeFile("_site/data/issues.csv", csv(s.records));
-    // Only the two named, separately generated public ODbL files may enter Pages.
+
+if (publicBuild) {
+    await fs.rm(output, { recursive: true, force: true });
+    await fs.mkdir(output);
+    await copy("public/index.html", path.join(output, "index.html"));
+    await copy("public/service-worker.js", path.join(output, "service-worker.js"));
+    for (const file of [
+        "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
+        "src/maps.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
+        "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
+        "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs",
+        "src/validation.mjs", "manifest.webmanifest", "assets/icon.svg"
+    ]) {
+        await copy(file, path.join(output, file));
+    }
+    await fs.writeFile(path.join(output, ".nojekyll"), "");
+    await fs.mkdir(path.join(output, "data"));
+
+    // There are no consented, reviewed public civic records in this release.
+    // Synthetic fixtures, private workspace controllers and sample case files
+    // must never be published as real civic information.
+    await fs.writeFile(path.join(output, "data/publication.json"), JSON.stringify({
+        schema: "cimumw60.publication.v1",
+        state: "not_published",
+        observations: [],
+        note: "No field observations have been approved for publication."
+    }, null, 2) + "\n");
+
+    // Only the two named public ODbL geography files may enter Pages.
     try {
-        await fs.access("build/public-geography/manifest.json");
-        const folder = path.join(root, "data/public-geography");
-        await fs.mkdir(folder, { recursive: true });
+        const source = "build/public-geography";
+        await fs.access(path.join(source, "manifest.json"));
         for (const name of ["osm.json", "manifest.json"]) {
-            const source = path.join("build/public-geography", name);
-            const info = await fs.lstat(source);
+            const input = path.join(source, name);
+            const info = await fs.lstat(input);
             if (!info.isFile() || info.isSymbolicLink()) throw Error("Invalid public geography file");
-            await fs.copyFile(source, path.join(folder, name));
+            await copy(input, path.join(output, "data/public-geography", name));
         }
     } catch (error) {
         if (error.code !== "ENOENT") throw error;
     }
-    const all = await fs.readdir(root);
-    if (all.some(x => ![".nojekyll", "index.html", "styles", "src", "manifest.webmanifest", "service-worker.js", "assets", "vendor", "data"].includes(x))) throw Error("Unexpected Pages artifact");
 }
-console.log(pub ? "Synthetic-only Pages build generated": "Local runtime libraries installed");
+
+await fs.mkdir(path.join(vendor, "leaflet"), { recursive: true });
+await fs.mkdir(path.join(vendor, "three"), { recursive: true });
+await copy("node_modules/leaflet/dist/leaflet-src.esm.js", path.join(vendor, "leaflet/leaflet.esm.js"));
+await copy("node_modules/leaflet/dist/leaflet.css", path.join(vendor, "leaflet/leaflet.css"));
+await copy("node_modules/leaflet/LICENSE", path.join(vendor, "leaflet/LICENSE"));
+await fs.cp("node_modules/leaflet/dist/images", path.join(vendor, "leaflet/images"), { recursive: true });
+
+for (const file of ["three.module.js", "three.core.js"]) {
+    await copy(path.join("node_modules/three/build", file), path.join(vendor, "three", file));
+}
+await copy("node_modules/three/LICENSE", path.join(vendor, "three/LICENSE"));
+
+console.log(publicBuild
+    ? "Public Ward 60 map built; no civic observations or synthetic records published"
+    : "Local runtime libraries installed");

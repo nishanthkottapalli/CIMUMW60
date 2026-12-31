@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f8f6">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://overpass.private.coffee https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+    <title>Ward 60 · Civic Intelligence Mumbai</title>
+    <meta name="description" content="Explore Mumbai's Ward 60 electoral boundary and mapped public infrastructure.">
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="./styles/public.css">
+    <link rel="stylesheet" href="./styles/map-controls.css">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <script type="module" src="./src/public-app.mjs"></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="topbar">
+        <a href="#map-view" class="brand" aria-label="Ward 60 home">
+            <span class="brand-mark">60<span>.</span></span>
+            <span class="brand-wordmark">Ward 60 <small>Civic Intelligence · Mumbai</small></span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+            <button data-page="map" aria-current="page">Explore map</button>
+            <button data-page="civic">Civic issues</button>
+            <button data-page="data">Data &amp; privacy</button>
+        </nav>
+        <button id="private-report" class="primary report-button">
+            <span aria-hidden="true">+</span> Private reporting
+        </button>
+    </header>
+    <main id="main">
+        <section id="page-map" class="page">
+            <div class="page-heading">
+                <div>
+                    <div class="eyebrow">Mumbai / Electoral ward 60</div>
+                    <h1>Explore your neighbourhood</h1>
+                    <p>Streets, buildings and public spaces within and around the ward.</p>
+                </div>
+                <span class="public-label"><span aria-hidden="true" class="status-dot"></span> Public map</span>
+            </div>
+            <div class="explorer">
+                <aside class="explore-panel" aria-label="Explore and filter the map">
+                    <div class="panel-section search-section">
+                        <h2>Find a place</h2>
+                        <label class="search-field" for="place-search">
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+                            <input type="search" id="place-search" placeholder="Search streets or places" autocomplete="off" maxlength="120">
+                        </label>
+                        <p class="help" id="place-search-hint">Search locally in the loaded map; no query is sent to a geocoding service.</p>
+                        <div id="place-results" class="search-results" aria-live="polite"></div>
+                    </div>
+                    <div class="panel-section selection-section">
+                        <div class="small-heading">
+                            <h2>Selected location</h2>
+                            <button class="text-button" id="clear-selection" hidden>Clear</button>
+                        </div>
+                        <div id="selection-info">
+                            <div class="selection-empty">
+                                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                                <p>Select a road, building or point on the map to inspect it.</p>
+                            </div>
+                        </div>
+                        <div class="selection-actions" id="selection-actions" hidden>
+                            <button id="zoom-selected">Centre map</button>
+                            <button id="copy-coordinates">Copy coordinates</button>
+                        </div>
+                    </div>
+                    <details class="panel-section layers-section" open>
+                        <summary>Map layers <span class="muted">Visibility</span></summary>
+                        <div id="layer-list" class="layer-list"></div>
+                        <button class="text-button" id="restore-layers">Reset layers</button>
+                    </details>
+                    <div class="panel-section civic-section">
+                        <div class="eyebrow">Civic intelligence</div>
+                        <h2>No public observations yet</h2>
+                        <p>Real field records remain private until explicitly reviewed for publication. No reports does not mean no problems.</p>
+                        <button class="secondary wide" data-open-page="civic">Browse 21 issue categories</button>
+                    </div>
+                </aside>
+                <div class="map-card">
+                    <div class="map-toolbar">
+                        <div class="segmented" role="group" aria-label="Map view">
+                            <button id="mode2d" aria-pressed="true">2D</button>
+                            <button id="mode3d" aria-pressed="false" disabled>3D</button>
+                        </div>
+                        <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
+                        <button id="osm-tiles" class="quiet-button" type="button">Street basemap</button>
+                        <button id="load-vectors" class="quiet-button" type="button" hidden>Retry map data</button>
+                    </div>
+                    <div class="map-stage">
+                        <div id="map" aria-label="Interactive geographic map"></div>
+                        <div class="map-navigation" aria-label="Map navigation">
+                            <div class="map-button-stack">
+                                <button id="map-zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+                                <button id="map-zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+                            </div>
+                            <button id="map-fit" type="button" aria-label="Fit ward to view" title="Fit ward to view">⌂</button>
+                            <button id="map-north" type="button" aria-label="Reset north" title="Reset north" hidden>↑ N</button>
+                            <div class="map-button-stack">
+                                <button id="map-rotate-left" type="button" aria-label="Rotate left" title="Rotate left" hidden>↶</button>
+                                <button id="map-rotate-right" type="button" aria-label="Rotate right" title="Rotate right" hidden>↷</button>
+                            </div>
+                            <button id="map-tilt" type="button" aria-label="Change tilt" title="Change tilt" hidden>65°</button>
+                        </div>
+                        <div class="map-indicators" aria-hidden="true">
+                            <span id="map-bearing">N ↑</span>
+                            <span id="map-scale"></span>
+                        </div>
+                        <div class="map-loading" id="map-loading" role="status">Loading Ward 60 geography…</div>
+                        <div class="map-credit">
+                            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+                            <span id="tile-credit" hidden> · OpenFreeMap / OpenMapTiles</span>
+                        </div>
+                    </div>
+                    <div class="map-bottom">
+                        <div>
+                            <p id="geo-label">Loading the published 2025 electoral boundary</p>
+                            <p class="muted" id="map-gesture">Drag to pan · Pinch or scroll to zoom</p>
+                        </div>
+                        <span class="engine-label" id="engine"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section id="page-civic" class="page content-page" hidden>
+            <div class="page-heading">
+                <div>
+                    <div class="eyebrow">Civic intelligence / Issue guide</div>
+                    <h1>Civic issues</h1>
+                    <p>Understand what can be observed and documented responsibly.</p>
+                </div>
+                <button class="secondary" data-open-page="map">Back to map</button>
+            </div>
+            <section class="empty-card">
+                <span class="empty-symbol" aria-hidden="true">⌑</span>
+                <div>
+                    <h2>No observations published</h2>
+                    <p>The public register contains no actual field reports at this time. It is not an assessment of the ward's cleanliness, road condition or compliance.</p>
+                </div>
+            </section>
+            <div class="content-toolbar">
+                <div><h2>What to observe</h2><p class="muted">21 supported categories · human verification required</p></div>
+                <input type="search" id="category-search" placeholder="Find an issue category" aria-label="Search issue categories" autocomplete="off">
+            </div>
+            <div id="category-groups" class="category-groups"></div>
+        </section>
+        <section id="page-data" class="page content-page" hidden>
+            <div class="page-heading">
+                <div>
+                    <div class="eyebrow">Civic intelligence / Transparency</div>
+                    <h1>Data &amp; privacy</h1>
+                    <p>Know where the map comes from and how civic evidence is handled.</p>
+                </div>
+            </div>
+            <div class="data-grid">
+                <section class="info-card">
+                    <h2>Mapped geography</h2>
+                    <p class="muted" id="source-status">Map data is being prepared.</p>
+                    <div class="geo-stats" id="geo-stats"></div>
+                    <p class="muted" id="source-date">No geographic snapshot loaded.</p>
+                    <p>These are mapped features in a buffered geographic extract, not an inventory verified on the ground.</p>
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap · ODbL licence</a>
+                    <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 electoral boundary source</a>
+                </section>
+                <section class="info-card">
+                    <h2>Published civic information</h2>
+                    <p class="large-value">Not published</p>
+                    <p>No actual observations have been approved for this public site. No simulated reports, fabricated counts, hotspot claims or model predictions are displayed.</p>
+                    <p>For genuine observations, use the private local application and its reviewed processing workflow.</p>
+                </section>
+                <section class="info-card">
+                    <h2>Privacy by design</h2>
+                    <p>This site does not ask for your location, accept field photographs or upload evidence. Place search operates on the loaded map.</p>
+                    <p>Public geography is retrieved from named map sources. Enabling street tiles sends the visible map extent to OpenStreetMap. Local reporting uses downloaded vectors without live tiles.</p>
+                </section>
+                <section class="info-card">
+                    <h2>Boundary &amp; accuracy</h2>
+                    <p>The 3 October 2025 electoral polygon is a community-digitised approximation, not a surveyed legal boundary. Map data may be incomplete. Building heights are mapped values or estimates.</p>
+                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey.</p>
+                    <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Application source &amp; documentation</a>
+                </section>
+            </div>
+        </section>
+    </main>
+    <dialog id="reporting-guide" aria-labelledby="reporting-title">
+        <div class="dialog-heading">
+            <h2 id="reporting-title">Record observations privately</h2>
+            <button id="close-reporting" aria-label="Close reporting guide">×</button>
+        </div>
+        <p>Actual civic reports, original photographs and precise field records stay on your device. This public site is read-only.</p>
+        <ol class="guide-steps">
+            <li>Run the local CIMUMW60 application using the setup guide.</li>
+            <li>Open the private field workspace and load the published Ward 60 geography.</li>
+            <li>Choose a point, record the condition, and review any image before exporting it for private processing.</li>
+        </ol>
+        <a class="primary link-button" href="https://github.com/nishanthkottapalli/CIMUMW60#local-development" target="_blank" rel="noopener noreferrer">Open local setup guide</a>
+    </dialog>
+    <p id="toast" role="status" class="toast" hidden></p>
+    <footer class="footer">
+        <span>Ward 60 · Civic Intelligence Mumbai</span>
+        <span>v0.4.2 · Public geography only · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+    </footer>
+</body>
+</html>

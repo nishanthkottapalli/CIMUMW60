@@ -1,8 +1,10 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-**v0.4.1 · evaluation candidate.** Local-first civic reporting and review using
+**v0.4.2 · evaluation candidate.** Local-first civic reporting and review using
 plain JSON, CSV, ordinary image files, Leaflet and Three.js. The public
-repository and GitHub Pages are for code and synthetic examples only.
+repository contains source and local test fixtures. GitHub Pages uses a separate
+read-only entry point with actual geography, no simulated civic records and no
+private reporting source.
 Private image processing lives in [CIMUMW60-MLOps](https://github.com/nishanthkottapalli/CIMUMW60-MLOps).
 
 ## Local development
@@ -51,7 +53,8 @@ invariants and maintenance conventions.
 
 The 2025 electoral boundary is an approximate PDF-derived community dataset.
 Check reuse permissions before retrieving it. OSM data is subject to ODbL.
-No actual boundary or OSM data is bundled or published automatically.
+The approximate boundary is fetched from its pinned publisher. Pages includes
+an attributed, checksum-verified OSM vector snapshot when deployed.
 
 ```sh
 node scripts/prepare-geography.mjs --accept-boundary-terms
@@ -71,8 +74,9 @@ identification, accusation or authority submission.
 
 ## Pages
 
-The CI workflow builds an explicit file allowlist and verifies that data is
-generated from synthetic fixtures. Set Settings → Pages → Source to GitHub
+The CI workflow builds an explicit public map file allowlist. It rejects all
+synthetic civic records and private reporting controllers. Deployment requires
+a verified real OSM snapshot and passing public browser tests. Set Settings → Pages → Source to GitHub
 Actions. Deployment must follow successful tests. Never publish the local
 workspace or use the public URL to collect real field evidence.
 
@@ -83,11 +87,11 @@ node scripts/verify-pages.mjs
 
 ## Qualification status
 
-The code and CI configuration are implementation candidates. Browser,
-actual geography and field tests still require observed passing results.
+The code and CI configuration are implementation candidates. The automated suite checks actual-source map rendering, local workflows and
+public isolation. Physical field trials and model qualification remain separate.
 Do not infer success from workflow configuration or synthetic statistics.
 
-## v0.4.1 evidence workflow
+## v0.4.2 evidence workflow
 
 Use the public real-geography viewer or the separate synthetic demo. The local
 private field workspace requires loaded Ward 60 geography. Synthetic local
@@ -107,3 +111,14 @@ OpenFreeMap display vectors and a Geofabrik extract. A boundary-only build is
 explicitly labelled degraded. Run the preparation script with --require-vectors
 for strict qualification. The electoral boundary is fetched from its pinned
 publisher rather than redistributed without a confirmed licence.
+
+## v0.4.2 — map-first experience
+
+The public entry point is public/index.html with src/public-app.mjs. It starts
+with the real ward map; the civic page explicitly states that no observations
+are published, and lists the 21 reporting categories. The private application
+and developer test fixtures remain outside the Pages build. The shared map
+engines support visible zoom controls, fit-to-ward, layer visibility, selection,
+keyboard and touch navigation. 3D also supports rotation, tilt and north reset.
+Named feature search runs locally in the public map data. Building heights and
+tile-derived display geometries are approximate. Field evidence remains local.
