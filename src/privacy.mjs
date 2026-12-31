@@ -129,11 +129,17 @@ export async function requestFor(category, blob, synthetic, approved) {
         "Privacy approval and permitted PNG required"
     );
 
+    // The preview/export must contain the same already-sanitised PNG bytes.
+    // Recheck at the package boundary, not only in the canvas editor.
+    const cleaned = await stripPNG(blob);
+    const digest = await sha(blob);
+    requireThat(await sha(cleaned) === digest, "Review metadata-stripped PNG before export");
+
     return {
         schema: "cimumw60.request.v1",
         package_id: uuid(),
         category,
-        image_sha256: await sha(blob),
+        image_sha256: digest,
         mime: "image/png",
         image_base64: base64(new Uint8Array(await blob.arrayBuffer())),
         privacy_approved: true,

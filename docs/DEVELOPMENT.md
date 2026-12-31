@@ -5,10 +5,10 @@
 ```mermaid
 flowchart LR
     UI[index.html + app.mjs] --> Domain[domain.mjs]
-    Domain --> Replay[Validate and replay JSON events]
+    Domain --> Replay[validation.mjs and lifecycle.mjs]
     Replay --> Files[files.mjs: single workspace.json]
     Files --> Maps[maps.mjs: 2D and 3D]
-    Files --> Analytics[domain.mjs: CSV / GeoJSON / analytics]
+    Files --> Analytics[analytics.mjs: CSV / GeoJSON / analytics]
     UI --> Privacy[privacy.mjs: crop + mask + confirm]
     Privacy --> Request[Minimised request JSON]
     Request --> MLOps[Private MLOps batch]

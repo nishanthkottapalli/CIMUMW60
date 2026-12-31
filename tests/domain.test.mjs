@@ -240,9 +240,7 @@ test("SHA256 and Base64", async() => {
 });
 test("crop bounds", () => assert.deepEqual(rectangle([20, 10], [- 5, 60], 30, 40), [0, 10, 20, 30]));
 test("request denies conduct and unapproved images, excludes original and coordinates", async() => {
-    const b = new Blob(["test"], {
-        type: "image/png"
-    });
+    const b = new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGP0jUhmwAaYsIoOWgkA0yIBGEDhgF8AAAAASUVORK5CYII="), c => c.charCodeAt(0))], { type: "image/png" });
     await assert.rejects(requestFor("S01", b, true, true));
     await assert.rejects(requestFor("R01", b, true, false));
     const r = await requestFor("R01", b, true, true);

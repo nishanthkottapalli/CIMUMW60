@@ -32,7 +32,11 @@ npm run browser
 | File | What it owns |
 | --- | --- |
 | `index.html`, `styles/main.css` | Page layout, dialogs and responsive controls |
-| `src/domain.mjs` | Taxonomy, event validation/replay, lifecycle, duplicates and analytics |
+| `src/domain.mjs` | Stable import facade for the four independent domain modules |
+| `src/taxonomy.mjs` | The 21 category definitions, fields and duplicate thresholds |
+| `src/validation.mjs` | Location, timestamp, evidence and processing-result validation |
+| `src/lifecycle.mjs` | Deterministic event replay and human-reviewed state transitions |
+| `src/analytics.mjs` | Haversine matching, 50 m cells, CSV and GeoJSON |
 | `src/files.mjs` | OPFS JSON snapshots, locks, image checksums and backup/restore |
 | `src/geography.mjs` | WGS84 coordinates, OSM reconstruction, point-in-polygon, local metre projection |
 | `src/maps.mjs` | Leaflet and Three.js renderers |
