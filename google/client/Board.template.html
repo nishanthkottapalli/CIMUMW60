@@ -8,19 +8,24 @@
     <style>/* CLIENT_CSS */</style>
 </head>
 <body>
-    <header><a class="brand" href="https://nishanthkottapalli.github.io/CIMUMW60/">CIMUMW60</a><a href="https://nishanthkottapalli.github.io/CIMUMW60/">Map &amp; report</a></header>
+    <header><a class="brand" href="https://nishanthkottapalli.github.io/CIMUMW60/">CIMUMW60</a><nav aria-label="Main navigation"><a href="https://nishanthkottapalli.github.io/CIMUMW60/#report">Report</a><a href="https://nishanthkottapalli.github.io/CIMUMW60/#live" aria-current="page">Live board</a><a href="https://nishanthkottapalli.github.io/CIMUMW60/#map">Map</a></nav></header>
     <main>
         <p class="eyebrow">Mumbai · Ward 60</p>
-        <h1>Live civic board</h1>
+        <h1>Live board</h1>
         <p>Only explicitly approved cases are shown. No private reports, precise pins, photographs or tracking codes appear here.</p>
         <p id="board-status" role="status" class="notice">Loading reviewed publication…</p>
         <div id="metrics" class="metrics"></div>
-        <label>Filter cases <select id="status-filter"><option value="">All</option><option value="open">Open</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+        <div class="board-filters">
+            <label>Status <select id="status-filter"><option value="">All</option><option value="open">Unresolved</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+            <label>By problem <select id="problem-filter"><option value="">All problems</option></select></label>
+            <label>By office <select id="office-filter"><option value="">All offices</option></select></label>
+        </div>
         <label>Search problem or public landmark <input id="search" type="search" maxlength="120"></label>
         <button id="refresh" type="button" class="secondary">Refresh board</button>
         <div id="case-list"></div>
+        <p class="help">Official complaint numbers, deadlines and verified resolution durations are not available in the current publication contract. They are never estimated from incomplete dates.</p>
     </main>
-    <footer>CIMUMW60 · Human-reviewed civic publication · v0.5.1</footer>
+    <footer>CIMUMW60 · Human-reviewed civic publication · v0.5.2</footer>
     <script>/* BOARD_CLIENT_JS */</script>
 </body>
 </html>

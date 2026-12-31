@@ -14,6 +14,8 @@ const $ = id => document.getElementById(id);
 const state = {
     page: "map",
     mode: "2d",
+    preferredMode: "3d",
+    fallbackReason: "",
     map: null,
     world: null,
     boundary: null,
@@ -27,6 +29,7 @@ const state = {
 };
 const navigation = createMapNavigation(() => state.map);
 let toastTimer;
+let selectedCategory = null;
 
 
 function node(tag, text, className) {
@@ -50,7 +53,7 @@ function status(text, loading = false) {
 }
 
 function showPage(page) {
-    if (!["map", "civic", "data"].includes(page)) page = "map";
+    if (!["map", "civic", "board", "data"].includes(page)) page = "map";
     state.page = page;
     document.querySelectorAll(".page").forEach(element => {
         element.hidden = element.id !== "page-" + page;
@@ -59,7 +62,11 @@ function showPage(page) {
         if (button.dataset.page === page) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
     });
-    if (page === "map") requestAnimationFrame(() => state.map?.resize());
+    if (page === "map") requestAnimationFrame(() => {
+        state.map?.resize();
+        if (!state.loading && state.preferredMode === "3d" && state.mode !== "3d" &&
+            state.world && !state.world.boundaryOnly) changeMode("3d");
+    });
     if (page === "data") renderData();
     window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -138,6 +145,8 @@ function updateControls() {
     $("mode3d").setAttribute("aria-pressed", String(state.mode === "3d"));
     $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
     $("mode2d").disabled = state.loading;
+    $("map-fallback").hidden = !state.fallbackReason;
+    $("map-fallback").textContent = state.fallbackReason;
     for (const id of ["map-zoom-in", "map-zoom-out", "map-fit", "map-north", "map-rotate-left", "map-rotate-right", "map-tilt"]) {
         $(id).disabled = !state.map;
     }
@@ -161,9 +170,10 @@ async function renderMap(preserveView = false) {
         onlineTiles: state.onlineTiles,
         onViewChange: navigation.update,
         onContextLost: () => {
-            if (state.mode !== "3d" || state.loading) return;
-            toast("3D graphics were interrupted. Restoring the 2D map.");
-            changeMode("2d");
+            if (state.mode !== "3d") return;
+            state.preferredMode = "2d";
+            state.fallbackReason = "3D graphics were interrupted. Showing the 2D map. Select 3D to try again.";
+            if (!state.loading) changeMode("2d", true);
         }
     };
 
@@ -174,6 +184,8 @@ async function renderMap(preserveView = false) {
     } catch (error) {
         if (state.mode !== "3d") throw error;
         state.mode = "2d";
+        state.preferredMode = "2d";
+        state.fallbackReason = "3D could not start on this device. Showing the 2D map. Select 3D to try again.";
         $("map").replaceChildren();
         state.map = await leafletMap($("map"), state.world, selectPoint, options);
         toast("3D is unavailable on this device; showing the 2D map.");
@@ -266,6 +278,21 @@ async function loadMap() {
                 state.map?.setOnlineTiles?.(state.onlineTiles);
             }
         }
+        // The 2D renderer is a temporary loading view, not the user's default.
+        // Start the 3D engine once the real OSM vectors are validated.
+        if (state.world && !state.world.boundaryOnly &&
+            state.preferredMode === "3d" && state.page === "map") {
+            status("Opening 3D map", true);
+            state.mode = "3d";
+            await renderMap(false);
+        } else if (!state.world || state.world.boundaryOnly) {
+            state.mode = "2d";
+            state.fallbackReason = "3D requires road and building data. Showing available 2D geography; retry map data to load 3D.";
+        }
+        if (state.mode === "3d" && state.preferredMode === "2d") {
+            state.mode = "2d";
+            await renderMap(true);
+        }
         describeMap();
     } catch (error) {
         status("Map data unavailable — retry");
@@ -280,15 +307,21 @@ async function loadMap() {
     }
 }
 
-async function changeMode(mode) {
+async function changeMode(mode, automatic = false) {
     if (state.loading || state.mode === mode) return;
     if (mode === "3d" && (!state.world || state.world.boundaryOnly)) return;
     state.mode = mode;
+    state.preferredMode = mode;
+    if (!automatic) state.fallbackReason = "";
     state.loading = true;
     updateControls();
     status("Changing map view", true);
     try {
         await renderMap(true);
+        if (state.mode === "3d" && state.preferredMode === "2d") {
+            state.mode = "2d";
+            await renderMap(true);
+        }
         describeMap();
     } catch (error) {
         status("Map view unavailable — retry");
@@ -345,6 +378,22 @@ function searchPlaces() {
     if (!unique.size) results.append(node("p", "No named mapped feature matches this search.", "help"));
 }
 
+function openReport(category = null, tracking = false) {
+    selectedCategory = category;
+    $("reporting-title").textContent = tracking ? "Track a previous report" :
+        category ? "Report · " + category.name : "Report a civic issue";
+    const link = $("open-google-report");
+    if (GOOGLE_WEBAPP_URL) {
+        const url = new URL(GOOGLE_WEBAPP_URL);
+        if (category) url.searchParams.set("category", category.id);
+        if (tracking) url.searchParams.set("view", "track");
+        link.href = url.href;
+        link.textContent = tracking ? "Open tracking form" : "Open reporting form";
+        link.hidden = false;
+    }
+    $("reporting-guide").showModal();
+}
+
 function renderCategories() {
     const query = $("category-search").value.trim().toLowerCase();
     const target = $("category-groups");
@@ -357,12 +406,20 @@ function renderCategories() {
         const section = node("section", undefined, "category-group");
         section.append(node("h2", group));
         for (const category of matches) {
-            const article = node("article", undefined, "category-item");
-            const heading = node("h3");
-            heading.append(node("span", category.id, "category-code"), document.createTextNode(category.name));
-            article.append(heading, node("p", TEXT_ONLY.has(category.id)
-                ? "Text observation only · no person-identifying images"
-                : "Text and privacy-reviewed condition evidence"));
+            const article = node("button", undefined, "category-item");
+            article.type = "button";
+            article.dataset.category = category.id;
+            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            icon.setAttribute("viewBox", "0 0 24 24");
+            icon.setAttribute("aria-hidden", "true");
+            icon.setAttribute("class", "category-icon");
+            const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+            use.setAttribute("href", "./assets/category-icons.svg#" + category.id);
+            icon.append(use);
+            article.append(icon, node("strong", category.name), node("span", TEXT_ONLY.has(category.id)
+                ? "Location and description only"
+                : "Optional reviewed photo", "category-hint"));
+            article.onclick = () => openReport(category);
             section.append(article);
         }
         target.append(section);
@@ -438,7 +495,8 @@ function bind() {
     };
     $("place-search").oninput = searchPlaces;
     $("category-search").oninput = renderCategories;
-    $("private-report").onclick = () => $("reporting-guide").showModal();
+    $("private-report").onclick = () => openReport();
+    $("track-report").onclick = () => openReport(null, true);
     $("close-reporting").onclick = () => $("reporting-guide").close();
     if (GOOGLE_WEBAPP_URL) {
         const link = $("open-google-report");
@@ -449,8 +507,10 @@ function bind() {
         if (board) {
             board.href = GOOGLE_WEBAPP_URL + "?view=board";
             board.hidden = false;
-            const heading = $("page-civic").querySelector(".empty-card h2");
-            if (heading) heading.textContent = "Review the current civic board";
+            $("board-heading").textContent = "Reviewed live board";
+            $("board-note").textContent = "Open the current Google-hosted board for actual published counts, filters and cases.";
+            $("report-availability").textContent = "Anonymous reporting is available through the connected reporting page.";
+            $("hotspot-state").textContent = "No generalised hotspot coordinates published in this version.";
         }
     }
 }
@@ -459,7 +519,8 @@ async function init() {
     bind();
     renderCategories();
     renderLayers();
-    showPage("map");
+    const initialPage = { "#report":"civic", "#live":"board", "#map":"map", "#privacy":"data" }[location.hash] || "map";
+    showPage(initialPage);
     if (isSecureContext && navigator.serviceWorker) {
         navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch(error =>
             console.warn("Offline cache:", error.message)

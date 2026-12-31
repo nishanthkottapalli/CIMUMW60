@@ -34,8 +34,16 @@ try {
     if (error.code !== "ENOENT") throw error;
 }
 
-async function openContext(options, { blockBoundary = false, corruptCache = false } = {}) {
+async function openContext(options, { blockBoundary = false, corruptCache = false, blockWebGL = false, blockVectors = false } = {}) {
     const context = await browser.newContext(options);
+    if (blockWebGL) await context.addInitScript(() => {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+            if (["webgl", "webgl2", "experimental-webgl"].includes(type)) return null;
+            return original.call(this, type, ...args);
+        };
+    });
+    if (blockVectors) await context.route("**/data/public-geography/**", route => route.abort());
     for (const source of [BOUNDARY_URL, BOUNDARY_MIRROR]) {
         await context.route(source, route => blockBoundary ? route.abort() : route.fulfill({
             status: 200, contentType: "application/json",
@@ -75,7 +83,7 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
     });
     await page.goto(base);
     await page.waitForFunction(() =>
-        document.querySelector("#engine").textContent.includes("Leaflet") &&
+        /Leaflet|Three.js/.test(document.querySelector("#engine").textContent) &&
         document.querySelector("#map-loading").hidden &&
         document.querySelector("#page-map").getAttribute("aria-busy") === "false"
     );
@@ -95,6 +103,12 @@ try {
     });
     const { context, page, errors } = await openContext({ viewport: { width: 1280, height: 820 } });
     assert.equal(await page.locator("#page-map").isVisible(), true);
+    assert.match(await page.locator("#engine").textContent(), verifiedSnapshot ? /Three.js/ : /Leaflet/);
+    if (verifiedSnapshot) {
+        assert.equal(await page.locator("#mode3d").getAttribute("aria-pressed"), "true");
+        await page.locator("#mode2d").click();
+        await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet") && document.querySelector("#page-map").getAttribute("aria-busy") === "false");
+    }
     assert.equal(await page.locator("#page-civic").isVisible(), false);
     assert.match(await page.locator("#geo-label").textContent(), /Ward|ward/);
     const before = await resolution(page);
@@ -128,6 +142,7 @@ try {
         const tilt = await page.locator("#map-tilt").textContent();
         await page.locator("#map-tilt").click();
         await page.waitForFunction(previous => document.querySelector("#map-tilt").textContent !== previous, tilt);
+        await page.locator(".layers-section summary").click();
         const building = page.locator('[data-map-layer="building"]');
         await building.uncheck();
         assert.equal(await building.isChecked(), false);
@@ -142,16 +157,19 @@ try {
     }
 
     await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /No observations published/);
+    assert.match(await page.locator("#page-civic").textContent(), /Raise your voice/);
     assert.equal(await page.locator(".category-item").count(), 21);
     await page.locator("#category-search").fill("Pothole");
     assert.equal(await page.locator(".category-item").count(), 1);
-    await page.locator('[data-page="data"]').click();
-    assert.match(await page.locator("#page-data").textContent(), /Not published/);
-    await page.locator("#private-report").click();
+    await page.locator('[data-category="R01"]').click();
     assert.equal(await page.locator("#reporting-guide").isVisible(), true);
     await page.locator("#close-reporting").click();
     assert.equal(await page.locator("#reporting-guide").isVisible(), false);
+    await page.locator('[data-page="board"]').click();
+    assert.match(await page.locator("#page-board").textContent(), /Live board/);
+    assert.equal(await page.locator(".board-metrics > div").count(), 4);
+    await page.locator('[data-page="data"]').click();
+    assert.match(await page.locator("#page-data").textContent(), /Not published/);
     assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);
     for (const forbidden of ["data/issues.json", "data/chronology.json", "src/fixtures.mjs", "src/app.mjs"]) {
         assert.equal((await context.request.get(base + forbidden)).status(), 404);
@@ -172,6 +190,19 @@ try {
     await context.close();
 
     if (verifiedSnapshot) {
+        const noGPU = await openContext({viewport:{width:1280,height:820}}, {blockWebGL:true});
+        assert.match(await noGPU.page.locator("#engine").textContent(), /Leaflet/);
+        assert.match(await noGPU.page.locator("#map-fallback").textContent(), /3D could not start/);
+        const beforeFallback = await resolution(noGPU.page);
+        await noGPU.page.locator("#map-zoom-in").click();
+        await noGPU.page.waitForFunction(before => Number(document.querySelector("#map-scale").dataset.resolution) < before, beforeFallback);
+        await noGPU.context.close();
+        const noVectors = await openContext({viewport:{width:1280,height:820}}, {blockVectors:true});
+        assert.match(await noVectors.page.locator("#engine").textContent(), /Leaflet/);
+        assert.equal(await noVectors.page.locator("#mode3d").isDisabled(),true);
+        assert.match(await noVectors.page.locator("#map-fallback").textContent(), /requires road and building data/);
+        await noVectors.context.close();
+        console.log("Default 3D, unavailable WebGL and missing-vector 2D fallback verified.");
         const recovery = await openContext({ viewport: { width: 1280, height: 820 } },
             { corruptCache: true });
         assert.match(await recovery.page.locator("#geo-label").textContent(), /electoral boundary/);
@@ -184,7 +215,7 @@ try {
         assert.equal(await missing.page.locator('[data-map-layer="boundary"]').count(), 0);
         assert.equal(await missing.page.locator("#load-vectors").isVisible(), true);
         assert.equal(await missing.page.locator("#mode3d").isEnabled(), true);
-        await missing.page.locator("#mode3d").click();
+        assert.match(await missing.page.locator("#engine").textContent(), /Three.js/);
         await missing.page.waitForFunction(() =>
             document.querySelector("#engine").textContent.includes("Three.js") &&
             document.querySelector("#map-loading").hidden);
@@ -212,7 +243,7 @@ try {
     assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await mobile.page.locator("#map-zoom-in").isVisible(), true);
     if (verifiedSnapshot) {
-        await mobile.page.locator("#mode3d").click();
+        assert.match(await mobile.page.locator("#engine").textContent(), /Three.js/);
         await mobile.page.waitForFunction(() =>
             document.querySelector("#engine").textContent.includes("Three.js") &&
             document.querySelector("#map-loading").hidden, {}, { timeout: 60000 });

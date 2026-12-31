@@ -5,6 +5,7 @@
     let bitmap = null, crop = null, masks = [], first = null, tool = "mask";
     let preview = null, previewURL = null, editVersion = 0;
     let map = null, marker = null, boundaryLayer = null, street = null;
+    let requestedCategory = null;
     const statusLabels = {
         received:"Received — awaiting human review",under_review:"Under review",
         recorded:"Recorded by the team",not_actionable:"Closed without recording",closed:"Review closed"
@@ -50,6 +51,8 @@
         masks = [];
         first = null;
         $("photo").value = "";
+        $("camera-photo").value = "";
+        $("photo-placeholder").hidden = false;
         $("image-editor").hidden = true;
     }
     function selectCategory(item) {
@@ -62,6 +65,7 @@
             ? "Optional photograph of the condition. Crop and mask identifying details."
             : "Location and description only. Do not photograph people or confront anyone.";
         if (!item.media) removePhoto();
+        $("photo-placeholder").hidden = !item.media || !!bitmap;
         $("extra-fields").replaceChildren();
         for (const field of item.fields) {
             const label = document.createElement("label");
@@ -153,6 +157,10 @@
             config = await rpc("getConfig");
             if (!Array.isArray(config.categories) || config.categories.length !== 21) throw Error("Invalid category catalogue.");
             renderCategories();
+            if (requestedCategory && !category) {
+                const match = config.categories.find(item => item.id === requestedCategory);
+                if (match) selectCategory(match);
+            }
             $("service-status").textContent = config.accepting ?
                 "Anonymous reporting is open." : "Reporting is temporarily closed.";
         } catch(error) {$("service-status").textContent = error.message;}
@@ -242,8 +250,8 @@
     };
     $("tiles").onclick=()=>{if(!map)return;if(street){street.remove();street=null;$("tiles").textContent="Show street tiles";}else{street=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);$("tiles").textContent="Hide street tiles";}};
     $("fit").onclick=()=>boundaryLayer?map.fitBounds(boundaryLayer.getBounds()):map?.setView([19.141,72.825],15.5);
-    $("photo").onchange=async()=>{
-        const file=$("photo").files[0];removePhoto();if(!file)return;
+    async function attachPhoto(event) {
+        const file=event.currentTarget.files[0];removePhoto();if(!file||!category?.media)return;
         const version=editVersion;
         try{
             const decoded=await imageBitmap(file);
@@ -251,9 +259,11 @@
             bitmap=decoded;crop=[0,0,bitmap.width,bitmap.height];
             const ratio=Math.min(1,780/bitmap.width,450/bitmap.height);
             $("image-canvas").width=Math.max(1,Math.round(bitmap.width*ratio));$("image-canvas").height=Math.max(1,Math.round(bitmap.height*ratio));
-            $("image-editor").hidden=false;draw();
+            $("image-editor").hidden=false;$("photo-placeholder").hidden=true;draw();
         }catch(error){say(error.message);}
-    };
+    }
+    $("photo").onchange=attachPhoto;
+    $("camera-photo").onchange=attachPhoto;
     $("crop").onclick=()=>{tool="crop";say("Drag around the relevant condition.");};
     $("mask").onclick=()=>{tool="mask";say("Drag opaque rectangles over identifying details.");};
     $("remove").onclick=removePhoto;
@@ -278,5 +288,18 @@
             say("Inspect and approve this exact preview.");
         }catch(error){say(error.message);}
     };
-    timeNow();$("photo-controls").hidden=true;initMap();connect();
+    timeNow();$("photo-controls").hidden=true;initMap();
+    // Only non-sensitive category/track preferences are accepted from the URL.
+    if (google.script.url?.getLocation) {
+        google.script.url.getLocation(location => {
+            const params = location.parameter || {};
+            requestedCategory = /^[SRE]\d{2}$/.test(params.category || "") ? params.category : null;
+            if (params.view === "track") $("tracking-section").scrollIntoView({block:"start"});
+            if (requestedCategory && config && !category) {
+                const match = config.categories.find(item => item.id === requestedCategory);
+                if (match) selectCategory(match);
+            }
+        });
+    }
+    connect();
 })();

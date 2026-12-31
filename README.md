@@ -1,6 +1,6 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-v0.5.1. Public browser map, anonymous reporting and reviewed civic board.
+v0.5.2. Public browser map, anonymous reporting and reviewed civic board.
 CIMUMW60 branding is retained. The private admin application, local evidence
 workflows, Google sync and computer vision live in the private
 [CIMUMW60-MLOps repository](https://github.com/nishanthkottapalli/CIMUMW60-MLOps).
@@ -50,3 +50,16 @@ boundary from its pinned publisher. OSM data is ODbL. If boundary loading
 fails, the real vector map can still be explored without claiming ward
 membership. Building heights are mapped or estimated. No fabricated cases
 are published.
+
+## PDF-inspired public experience
+
+Map opens in 3D when the OSM snapshot and WebGL are usable. Leaflet is the
+loading and failure fallback; explicit 2D selection stays in effect until
+the user chooses 3D. Report, Live board and Map follow the community
+presentation design. The reporting page shows the Snap/Pick/Send layout on
+desktop (Pick first on mobile so text-only categories cannot accidentally
+attach images). The public site links to the Google reporting and publication
+views when configured. No sample complaint statistics, exact public pins or
+hotspots are invented. The current publication contract has no generalised
+hotspot coordinates or independent resolution durations. Those require the
+private workflow to publish reviewed values in a future increment.

@@ -149,9 +149,9 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const scene = new T.Scene();
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    scene.background = new T.Color("#dce4e6");
-    scene.add(new T.HemisphereLight(0xffffff, 0x869080, 2.1));
-    const sun = new T.DirectionalLight(0xfff4e6, 2);
+    scene.background = new T.Color("#eeeeef");
+    scene.add(new T.HemisphereLight(0xffffff, 0x929292, 1.65));
+    const sun = new T.DirectionalLight(0xffffff, 1.85);
     sun.position.set(200, 350, 150);
     scene.add(sun);
 
@@ -193,14 +193,14 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const extentDepth = Math.abs(south) * 2;
     const floor = new T.Mesh(
         new T.PlaneGeometry(extentWidth + 300, extentDepth + 300),
-        materialFor("#cbd3c7")
+        materialFor("#dededf")
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.1;
     scene.add(floor);
 
     const features = makeBatches(T, world, materialFor, groupFor);
-    const boundaryMaterial = new T.LineBasicMaterial({ color: 0x087d79 });
+    const boundaryMaterial = new T.LineBasicMaterial({ color: 0x444446 });
     for (const polygon of (world.ward ? parts(world.ward.geometry) : [])) {
         for (const ring of polygon) {
             const geometry = new T.BufferGeometry().setFromPoints(
@@ -277,11 +277,14 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         for (const marker of markers.children) marker.scale.setScalar(markerSize);
         selection.scale.setScalar(markerSize * 1.2);
         renderer.render(scene, camera);
+        if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");
         options.onViewChange?.(getView());
     }
 
     function draw() {
-        if (!disposed && !frame) frame = requestAnimationFrame(render);
+        if (!disposed && !frame) frame = requestAnimationFrame(() => {
+            try { render(); } catch { options.onContextLost?.(); }
+        });
     }
 
     function fit() {
@@ -468,6 +471,25 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     observer.observe(element);
     fit();
     if (options.view) setView(options.view);
+
+    // Verify a visible first frame before announcing that 3D is ready.
+    // A constructor alone does not establish successful rendering.
+    if (element.clientWidth && element.clientHeight) {
+        cancelAnimationFrame(frame);
+        try { render(); }
+        catch (error) {
+            disposed = true;
+            observer.disconnect();
+            scene.traverse(object => {
+                object.geometry?.dispose();
+                if (object.material && !Array.isArray(object.material)) object.material.dispose();
+            });
+            renderer.dispose();
+            renderer.forceContextLoss();
+            canvas.remove();
+            throw error;
+        }
+    }
 
     return {
         label: "Three.js 3D",
