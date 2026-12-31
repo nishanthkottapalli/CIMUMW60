@@ -1,0 +1,8 @@
+vendor/
+node_modules/
+_site/
+data/geography/
+private-local/
+*.observation-backup.json
+*.processing-request.json
+*.processing-result.json

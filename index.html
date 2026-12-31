@@ -1,18 +1,246 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
-<title>CIMUMW60 · Civic Intelligence</title><link rel="stylesheet" href="./styles/main.css"><link rel="stylesheet" href="./vendor/leaflet/leaflet.css"><link rel="manifest" href="./manifest.webmanifest"><script type="module" src="./src/app.mjs"></script></head>
-<body><header><div class="brand">60</div><div><h1>Civic Intelligence <small>Mumbai · Ward 60</small></h1><p class="sub">v0.4.0 · private by design · no complaint submission</p></div><div id="workspace-badge" class="badge">Opening workspace</div></header>
-<nav aria-label="Application views"><button data-view="map" class="active">Map</button><button data-view="register">Issues</button><button data-view="analytics">Analytics</button><button data-view="tools">Workspace</button><button id="new-report" class="primary">+ Observation</button></nav>
-<main><p id="status" role="status" class="status">Loading application…</p>
-<section id="view-map" class="view map-view"><div class="map-controls"><button id="mode2d" class="active">2D map</button><button id="mode3d">3D ward</button><button id="zoom-selected">Centre on selection</button><label>Category <select id="map-category"></select></label><label>Status <select id="map-status"></select></label></div><div id="map" aria-label="Interactive geographic map"></div><div class="map-foot"><span id="geo-label"></span><span id="selected">Select a point, then create an observation.</span></div><div class="map-foot"><span>Geography: imported OSM vectors · no live external tile requests.</span><span id="engine"></span></div></section>
-<section id="view-register" class="view" hidden><div class="section-heading"><h2>Issue register</h2><button id="import-result">Import ML result</button></div><label>Search <input id="search" type="search" placeholder="Category, status or observation text"></label><div class="filters"><select id="filter-category" aria-label="Filter category"></select><select id="filter-status" aria-label="Filter status"></select></div><div id="register"></div></section>
-<section id="view-analytics" class="view" hidden><h2>Ward condition register</h2><p class="sub">Counts reflect recorded observations, not actual neighbourhood prevalence.</p><div id="metrics" class="metrics"></div><div id="charts"></div><h3>50 m geographic cells</h3><div id="hotspots"></div></section>
-<section id="view-tools" class="view" hidden><h2>Workspace &amp; files</h2><p id="workspace-note"></p><div class="actions"><button id="evaluation">Synthetic evaluation</button><button id="field">Private field records</button><button id="reset-evaluation">Reset synthetic dataset</button></div><h3>Geography</h3><p>Use an authorised 2025 electoral boundary and complete Overpass JSON. No actual ward polygon is bundled.</p><label>Boundary GeoJSON <input id="boundary" type="file" accept=".geojson,.json"></label><label>OSM JSON <input id="osm" type="file" accept=".json"></label><label class="check"><input id="geo-consent" type="checkbox"> I have checked boundary reuse permissions.</label><button id="load-geography">Import geography locally</button><h3>Data portability</h3><div class="actions"><button id="backup">Export private backup</button><button id="restore">Restore backup</button><button id="csv">Export CSV</button><button id="geojson">Export GeoJSON</button><button id="events">Export JSON events</button><button id="inspection">Log inspection at selected point</button></div><p>Backups contain precise locations and originals; do not commit or publish them. The public site cannot open a field workspace.</p><h3>Processing</h3><p>Only approved, metadata-stripped image crops may be sent to the private MLOps repository. Originals stay in OPFS. Download requests and upload using your authenticated Git client. Never upload them to the public application repository.</p><p id="offline"></p></section>
-</main>
-<dialog id="report-dialog"><form id="report"><div class="section-heading"><h2 id="report-title">New observation</h2><button type="button" data-close="report-dialog">Close</button></div><label>Category <select id="category" required></select></label><p id="category-hint" class="sub"></p><div class="two"><label>Latitude <input id="lat" type="number" step="any" min="-90" max="90" required></label><label>Longitude <input id="lon" type="number" step="any" min="-180" max="180" required></label></div><button type="button" id="gps">Use GPS once</button><p id="location-info"></p><label>Observed time <input id="observed" type="datetime-local" required></label><div class="two"><label>Condition <select id="condition"><option>present</option><option>absent</option><option>uncertain</option></select></label><label>Priority (human assessment) <select id="severity"><option>low</option><option selected>medium</option><option>high</option></select></label></div><div id="extra-fields"></div><label>Observation (do not identify people) <textarea id="note" required maxlength="2000" rows="4"></textarea></label><label id="photos-label">Local photographs (optional, max 4 × 8 MiB) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="duplicates"></div><div class="actions"><button type="submit" class="primary">Save observation</button><button type="button" id="draft">Save draft</button></div></form></dialog>
-<dialog id="case-dialog"><div class="section-heading"><h2 id="case-title"></h2><button data-close="case-dialog">Close</button></div><div id="case-body"></div></dialog>
-<dialog id="privacy-dialog"><div class="section-heading"><h2>Privacy review</h2><button data-close="privacy-dialog">Close</button></div><p>Crop to relevant infrastructure; cover faces, plates, reflections, documents and other identifying details with opaque masks. Inspect the final pixels. Do not export intimate or person-conduct imagery.</p><div class="actions"><button id="crop-tool" class="active">Draw crop</button><button id="mask-tool">Draw opaque mask</button><button id="clear-masks">Reset crop/masks</button></div><canvas id="edit-canvas" aria-label="Draw crop or mask on local image"></canvas><button id="preview-derivative">Prepare final flattened PNG</button><p class="sub">Exact exported pixels (not the original):</p><img id="final-preview" alt="Final approved derivative preview" hidden><label class="check"><input id="privacy-confirm" type="checkbox" disabled> I inspected these exact pixels and approve only this derivative for private processing.</label><button id="approve-export" class="primary" disabled>Approve and export request</button></dialog>
-<dialog id="review-dialog"><div class="section-heading"><h2>Evidence review</h2><button data-close="review-dialog">Close</button></div><img id="review-image" alt="Approved derivative"><canvas id="annotation" aria-label="Detection annotations and correction"></canvas><pre id="machine-output"></pre><p>AI output is not a civic finding. Draw a corrected box on the annotation canvas if needed.</p><label>Decision <select id="decision"><option value="accepted">Accept suggestion</option><option value="corrected">Correct suggestion</option><option value="rejected">Reject suggestion</option><option value="inconclusive">Inconclusive</option></select></label><label>Corrected category <select id="correct-category"></select></label><label>Reason <textarea id="review-reason" maxlength="1000" required></textarea></label><button id="save-review" class="primary">Record human decision</button></dialog>
-<input id="file-picker" type="file" accept=".json,application/json" hidden>
-<footer>Observation ≠ offence. No automatic merges or closures. Local files are not encrypted by this app.</footer></body></html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta name="referrer" content="no-referrer">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+        <title>CIMUMW60 · Civic Intelligence</title>
+        <link rel="stylesheet" href="./styles/main.css">
+        <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+        <link rel="manifest" href="./manifest.webmanifest">
+        <script type="module" src="./src/app.mjs">
+        </script>
+    </head>
+    <body>
+        <header>
+            <div class="brand">60</div>
+            <div>
+                <h1>Civic Intelligence 
+                    <small>Mumbai · Ward 60</small>
+                </h1>
+                <p class="sub">v0.4.0 · private by design · no complaint submission</p>
+            </div>
+            <div id="workspace-badge" class="badge">Opening workspace</div>
+        </header>
+        <nav aria-label="Application views">
+            <button data-view="map" class="active">Map</button>
+            <button data-view="register">Issues</button>
+            <button data-view="analytics">Analytics</button>
+            <button data-view="tools">Workspace</button>
+            <button id="new-report" class="primary">+ Observation</button>
+        </nav>
+        <main>
+            <p id="status" role="status" class="status">Loading application…</p>
+            <section id="view-map" class="view map-view">
+                <div class="map-controls">
+                    <button id="mode2d" class="active">2D map</button>
+                    <button id="mode3d">3D ward</button>
+                    <button id="zoom-selected">Centre on selection</button>
+                    <label>Category 
+                        <select id="map-category">
+                        </select>
+                    </label>
+                    <label>Status 
+                        <select id="map-status">
+                        </select>
+                    </label>
+                </div>
+                <div id="map" aria-label="Interactive geographic map">
+                </div>
+                <div class="map-foot">
+                    <span id="geo-label">
+                    </span>
+                    <span id="selected">Select a point, then create an observation.</span>
+                </div>
+                <div class="map-foot">
+                    <span>Geography: imported OSM vectors · no live external tile requests.</span>
+                    <span id="engine">
+                    </span>
+                </div>
+            </section>
+            <section id="view-register" class="view" hidden>
+                <div class="section-heading">
+                    <h2>Issue register</h2>
+                    <button id="import-result">Import ML result</button>
+                </div>
+                <label>Search 
+                    <input id="search" type="search" placeholder="Category, status or observation text">
+                </label>
+                <div class="filters">
+                    <select id="filter-category" aria-label="Filter category">
+                    </select>
+                    <select id="filter-status" aria-label="Filter status">
+                    </select>
+                </div>
+                <div id="register">
+                </div>
+            </section>
+            <section id="view-analytics" class="view" hidden>
+                <h2>Ward condition register</h2>
+                <p class="sub">Counts reflect recorded observations, not actual neighbourhood prevalence.</p>
+                <div id="metrics" class="metrics">
+                </div>
+                <div id="charts">
+                </div>
+                <h3>50 m geographic cells</h3>
+                <div id="hotspots">
+                </div>
+            </section>
+            <section id="view-tools" class="view" hidden>
+                <h2>Workspace &amp; files</h2>
+                <p id="workspace-note">
+                </p>
+                <div class="actions">
+                    <button id="evaluation">Synthetic evaluation</button>
+                    <button id="field">Private field records</button>
+                    <button id="reset-evaluation">Reset synthetic dataset</button>
+                </div>
+                <h3>Geography</h3>
+                <p>Use an authorised 2025 electoral boundary and complete Overpass JSON. No actual ward polygon is bundled.</p>
+                <label>Boundary GeoJSON 
+                    <input id="boundary" type="file" accept=".geojson,.json">
+                </label>
+                <label>OSM JSON 
+                    <input id="osm" type="file" accept=".json">
+                </label>
+                <label class="check">
+                    <input id="geo-consent" type="checkbox"> I have checked boundary reuse permissions.</label>
+                <button id="load-geography">Import geography locally</button>
+                <h3>Data portability</h3>
+                <div class="actions">
+                    <button id="backup">Export private backup</button>
+                    <button id="restore">Restore backup</button>
+                    <button id="csv">Export CSV</button>
+                    <button id="geojson">Export GeoJSON</button>
+                    <button id="events">Export JSON events</button>
+                    <button id="inspection">Log inspection at selected point</button>
+                </div>
+                <p>Backups contain precise locations and originals; do not commit or publish them. The public site cannot open a field workspace.</p>
+                <h3>Processing</h3>
+                <p>Only approved, metadata-stripped image crops may be sent to the private MLOps repository. Originals stay in OPFS. Download requests and upload using your authenticated Git client. Never upload them to the public application repository.</p>
+                <p id="offline">
+                </p>
+            </section>
+        </main>
+        <dialog id="report-dialog">
+            <form id="report">
+                <div class="section-heading">
+                    <h2 id="report-title">New observation</h2>
+                    <button type="button" data-close="report-dialog">Close</button>
+                </div>
+                <label>Category 
+                    <select id="category" required>
+                    </select>
+                </label>
+                <p id="category-hint" class="sub">
+                </p>
+                <div class="two">
+                    <label>Latitude 
+                        <input id="lat" type="number" step="any" min="-90" max="90" required>
+                    </label>
+                    <label>Longitude 
+                        <input id="lon" type="number" step="any" min="-180" max="180" required>
+                    </label>
+                </div>
+                <button type="button" id="gps">Use GPS once</button>
+                <p id="location-info">
+                </p>
+                <label>Observed time 
+                    <input id="observed" type="datetime-local" required>
+                </label>
+                <div class="two">
+                    <label>Condition 
+                        <select id="condition">
+                            <option>present</option>
+                            <option>absent</option>
+                            <option>uncertain</option>
+                        </select>
+                    </label>
+                    <label>Priority (human assessment) 
+                        <select id="severity">
+                            <option>low</option>
+                            <option selected>medium</option>
+                            <option>high</option>
+                        </select>
+                    </label>
+                </div>
+                <div id="extra-fields">
+                </div>
+                <label>Observation (do not identify people) 
+                    <textarea id="note" required maxlength="2000" rows="4">
+                    </textarea>
+                </label>
+                <label id="photos-label">Local photographs (optional, max 4 × 8 MiB) 
+                    <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+                </label>
+                <div id="duplicates">
+                </div>
+                <div class="actions">
+                    <button type="submit" class="primary">Save observation</button>
+                    <button type="button" id="draft">Save draft</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="case-dialog">
+            <div class="section-heading">
+                <h2 id="case-title">
+                </h2>
+                <button data-close="case-dialog">Close</button>
+            </div>
+            <div id="case-body">
+            </div>
+        </dialog>
+        <dialog id="privacy-dialog">
+            <div class="section-heading">
+                <h2>Privacy review</h2>
+                <button data-close="privacy-dialog">Close</button>
+            </div>
+            <p>Crop to relevant infrastructure; cover faces, plates, reflections, documents and other identifying details with opaque masks. Inspect the final pixels. Do not export intimate or person-conduct imagery.</p>
+            <div class="actions">
+                <button id="crop-tool" class="active">Draw crop</button>
+                <button id="mask-tool">Draw opaque mask</button>
+                <button id="clear-masks">Reset crop/masks</button>
+            </div>
+            <canvas id="edit-canvas" aria-label="Draw crop or mask on local image">
+            </canvas>
+            <button id="preview-derivative">Prepare final flattened PNG</button>
+            <p class="sub">Exact exported pixels (not the original):</p>
+            <img id="final-preview" alt="Final approved derivative preview" hidden>
+            <label class="check">
+                <input id="privacy-confirm" type="checkbox" disabled> I inspected these exact pixels and approve only this derivative for private processing.</label>
+            <button id="approve-export" class="primary" disabled>Approve and export request</button>
+        </dialog>
+        <dialog id="review-dialog">
+            <div class="section-heading">
+                <h2>Evidence review</h2>
+                <button data-close="review-dialog">Close</button>
+            </div>
+            <img id="review-image" alt="Approved derivative">
+            <canvas id="annotation" aria-label="Detection annotations and correction">
+            </canvas>
+            <pre id="machine-output">
+            </pre>
+            <p>AI output is not a civic finding. Draw a corrected box on the annotation canvas if needed.</p>
+            <label>Decision 
+                <select id="decision">
+                    <option value="accepted">Accept suggestion</option>
+                    <option value="corrected">Correct suggestion</option>
+                    <option value="rejected">Reject suggestion</option>
+                    <option value="inconclusive">Inconclusive</option>
+                </select>
+            </label>
+            <label>Corrected category 
+                <select id="correct-category">
+                </select>
+            </label>
+            <label>Reason 
+                <textarea id="review-reason" maxlength="1000" required>
+                </textarea>
+            </label>
+            <button id="save-review" class="primary">Record human decision</button>
+        </dialog>
+        <input id="file-picker" type="file" accept=".json,application/json" hidden>
+        <footer>Observation ≠ offence. No automatic merges or closures. Local files are not encrypted by this app.</footer>
+    </body>
+</html>
