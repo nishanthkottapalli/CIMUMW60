@@ -1,0 +1,88 @@
+/* Shared controls on both the local and the public map. */
+.map-stage {
+    position: relative;
+    isolation: isolate;
+    min-height: 300px;
+    flex: 1;
+    display: flex;
+}
+.map-stage #map {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    background: #dce4e0;
+}
+.map-navigation {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    z-index: 800;
+    display: grid;
+    gap: 8px;
+    justify-items: stretch;
+}
+.map-navigation button {
+    background: #fff;
+    border: 1px solid #d4ddd8;
+    color: #243b40;
+    width: 46px;
+    min-height: 46px;
+    border-radius: 11px;
+    padding: 0;
+    font-size: 22px;
+    font-weight: 650;
+    box-shadow: 0 2px 9px #172d3220;
+}
+.map-navigation button:hover {
+    color: #087d79;
+    border-color: #087d79;
+}
+.map-navigation #map-north,
+.map-navigation #map-tilt {
+    font-size: 13px;
+}
+.map-button-stack {
+    display: grid;
+    gap: 2px;
+}
+.map-button-stack:has(button[hidden]):not(:has(button:not([hidden]))) {
+    display: none;
+}
+.map-indicators {
+    position: absolute;
+    bottom: 31px;
+    left: 12px;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    z-index: 800;
+    pointer-events: none;
+    color: #263b3b;
+    font: 600 11px/1.3 system-ui, sans-serif;
+}
+.map-indicators > span {
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: #fffffff0;
+}
+#map-scale {
+    text-align: center;
+    border-bottom: 2px solid #273b39;
+    min-width: 24px;
+    white-space: nowrap;
+}
+.local-layer-menu {
+    position: relative;
+    padding: 8px;
+}
+.local-layer-menu label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.local-layer-menu input {
+    width: 18px;
+    min-height: 18px;
+}

@@ -48,6 +48,8 @@ import {
 
 import { createReviewController } from "./review-controller.mjs";
 import { syntheticEvidence } from "./synthetic-evidence.mjs";
+import { createMapNavigation } from "./map-navigation.mjs";
+import { defaultLayers } from "./map-style.mjs";
 
 let reviewController;
 let demoImage = null;
@@ -63,6 +65,9 @@ const $ = id => document.getElementById(id), el = (tag, text, cls) => {
     return n;
 };
 let store, workspace = "evaluation", events = [], state, world, map, mode = "2d", selected = null, source = "manual", accuracy = null, view = "map", busy = false, follow = null, original = null, editing = null, resultContext = null, urls = [];
+const navigation = createMapNavigation(() => map);
+const mapLayers = defaultLayers();
+
 function message(s, error = false) {
     $("status").textContent = s;
     $("status").classList.toggle("error", error);
@@ -133,26 +138,33 @@ function pins() {
 }
 function selectPoint(p, f = null) {
     selected = coord(p);
+    map?.setSelection?.(selected);
     $("selected").textContent = p[1].toFixed(6) + ", " + p[0].toFixed(6) + " · " + membership(p, world?.ward) + (f ? " · " + (f.properties.tags.name || f.id) + (f.properties.layer === "building" ? " · " + height(f.properties.tags).value + " m (" + height(f.properties.tags).source + ")": ""): "");
 }
-async function renderMap() {
+async function renderMap(preserveView = false) {
     const previousMap = map;
+    const previousView = preserveView ? previousMap?.getView?.() : null;
     map = null;
     previousMap?.dispose();
     $("engine").textContent = "Loading map…";
     $("map").replaceChildren();
     try {
-        map = mode === "3d" ? await threeMap($("map"), world, selectPoint): await leafletMap($("map"), world, selectPoint, { onlineTiles: mapMode === "ward" && onlineTiles });
+        const options = { onlineTiles: mapMode === "ward" && onlineTiles, view: previousView, onViewChange: navigation.update };
+        map = mode === "3d" ? await threeMap($("map"), world, selectPoint, options) :
+            await leafletMap($("map"), world, selectPoint, options);
     } catch (e) {
         if (mode === "3d") {
             mode = "2d";
             message("3D unavailable: " + e.message + "; returning to 2D", true);
-            map = await leafletMap($("map"), world, selectPoint, { onlineTiles: mapMode === "ward" && onlineTiles });
+            map = await leafletMap($("map"), world, selectPoint, { onlineTiles: mapMode === "ward" && onlineTiles, view: previousView, onViewChange: navigation.update });
         } else throw e;
     } $("engine").textContent = map.label;
     $("mode2d").classList.toggle("active", mode === "2d");
     $("mode3d").classList.toggle("active", mode === "3d");
     $("mode3d").disabled = !world || !!world.boundaryOnly;
+    map.setLayers?.(mapLayers);
+    map.setSelection?.(selected);
+    navigation.update();
     pins();
 }
 function show(next) {
@@ -625,6 +637,13 @@ async function pickJSON(max = 140 * 1024 * 1024) {
     });
 }
 function bind() {
+    navigation.bind();
+    document.querySelectorAll("[data-map-layer]").forEach(input => {
+        input.addEventListener("change", () => {
+            mapLayers[input.dataset.mapLayer] = input.checked;
+            map?.setLayers?.(mapLayers);
+        });
+    });
     const categories = TAXONOMY.map(c => [c.id, c.id + " — " + c.name]), states = STATES.map(s => [s, s]);
     for (const id of ["map-category", "filter-category"]) fillSelect(id, categories, "All categories");
     for (const id of ["map-status", "filter-status"]) fillSelect(id, states, "All statuses");
@@ -648,11 +667,11 @@ function bind() {
     $("new-report").onclick = () => run(() => openReport());
     $("mode2d").onclick = () => run(async() => {
         mode = "2d";
-        await renderMap();
+        await renderMap(true);
     });
     $("mode3d").onclick = () => run(async() => {
         mode = "3d";
-        await renderMap();
+        await renderMap(true);
     });
     $("zoom-selected").onclick = () => selected && map?.focus(selected);
     $("evaluation").onclick = () => run(() => openWorkspace("evaluation"));

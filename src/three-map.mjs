@@ -1,0 +1,493 @@
+/**
+ * Orthographic geographic scene. All geometry and camera movement use metres.
+ * Pointer gestures are independent of civic data; no external map requests.
+ */
+import { parts, lines, height, width } from "./geography.mjs";
+import { COLOURS, markerColour, defaultLayers } from "./map-style.mjs";
+import { bearing, clamp, fitSpan, panTarget, zoomSpan } from "./map-camera.mjs";
+
+const DEFAULT_ELEVATION = 65;
+const RADIANS = Math.PI / 180;
+
+function shapeFor(T, polygon, project) {
+    const shape = new T.Shape();
+    function trace(ring, path) {
+        ring.slice(0, -1).map(project).forEach(([x, z], index) => {
+            if (index === 0) path.moveTo(x, -z);
+            else path.lineTo(x, -z);
+        });
+        path.closePath();
+    }
+    trace(polygon[0], shape);
+    for (const ring of polygon.slice(1)) {
+        const hole = new T.Path();
+        trace(ring, hole);
+        shape.holes.push(hole);
+    }
+    return shape;
+}
+
+function roadGeometry(T, line, project, roadWidth) {
+    const points = line.map(project);
+    const vertices = [];
+    const indices = [];
+    for (let index = 1; index < points.length; index++) {
+        const start = points[index - 1], end = points[index];
+        const dx = end[0] - start[0], dz = end[1] - start[1];
+        const distance = Math.hypot(dx, dz);
+        if (distance < 0.001) continue;
+        const nx = -dz / distance * roadWidth / 2;
+        const nz = dx / distance * roadWidth / 2;
+        const offset = vertices.length / 3;
+        for (const [point, sign] of [[start, 1], [start, -1], [end, 1], [end, -1]]) {
+            vertices.push(point[0] + sign * nx, 0.09, point[1] + sign * nz);
+        }
+        indices.push(offset, offset + 1, offset + 2, offset + 2, offset + 1, offset + 3);
+    }
+    if (!vertices.length) return null;
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+/** Merge small geographic batches per layer/cell; retain per-face feature identity. */
+function makeBatches(T, world, materialFor, groupFor) {
+    const chunks = new Map();
+    const project = world.projection.toWorld;
+
+    function add(geometry, layer, feature) {
+        if (!geometry) return;
+        const raw = geometry.index ? geometry.toNonIndexed() : geometry;
+        if (raw !== geometry) geometry.dispose();
+        raw.computeBoundingBox();
+        const box = raw.boundingBox;
+        const x = (box.min.x + box.max.x) / 2;
+        const z = (box.min.z + box.max.z) / 2;
+        const key = layer + ":" + Math.floor(x / 180) + ":" + Math.floor(z / 180);
+        if (!chunks.has(key)) chunks.set(key, { layer, entries: [] });
+        chunks.get(key).entries.push({ geometry: raw, feature });
+    }
+
+    for (const feature of world.vectors.features) {
+        const layer = feature.properties.layer;
+        const geometry = feature.geometry;
+        for (const polygon of parts(geometry)) {
+            const shape = shapeFor(T, polygon, project);
+            const mesh = layer === "building"
+                ? new T.ExtrudeGeometry(shape, {
+                    depth: height(feature.properties.tags).value, bevelEnabled: false
+                }) : new T.ShapeGeometry(shape);
+            mesh.rotateX(-Math.PI / 2);
+            if (layer !== "building") mesh.translate(0, 0.03, 0);
+            add(mesh, layer, feature);
+        }
+
+        for (const line of lines(geometry)) {
+            const roadWidth = layer === "barrier" ? 0.35 : width(feature.properties.tags);
+            add(roadGeometry(T, line, project, roadWidth), layer, feature);
+        }
+
+        if (geometry.type === "Point") {
+            const [x, z] = project(geometry.coordinates);
+            const mesh = layer === "tree"
+                ? new T.ConeGeometry(2, 5, 8) : new T.SphereGeometry(0.8, 8, 6);
+            mesh.translate(x, layer === "tree" ? 2.5 : 1, z);
+            add(mesh, layer, feature);
+        }
+    }
+
+    const meshes = [];
+    for (const { layer, entries } of chunks.values()) {
+        const vertexCount = entries.reduce((total, entry) =>
+            total + entry.geometry.getAttribute("position").count, 0);
+        if (!vertexCount) continue;
+        const positions = new Float32Array(vertexCount * 3);
+        const normals = new Float32Array(vertexCount * 3);
+        const faces = [];
+        let cursor = 0;
+        for (const entry of entries) {
+            const geometry = entry.geometry;
+            if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
+            const position = geometry.getAttribute("position");
+            positions.set(position.array, cursor * 3);
+            normals.set(geometry.getAttribute("normal").array, cursor * 3);
+            cursor += position.count;
+            faces.push({ end: cursor / 3, feature: entry.feature });
+            geometry.dispose();
+        }
+        const merged = new T.BufferGeometry();
+        merged.setAttribute("position", new T.BufferAttribute(positions, 3));
+        merged.setAttribute("normal", new T.BufferAttribute(normals, 3));
+        merged.computeBoundingSphere();
+        const mesh = new T.Mesh(merged, materialFor(layer));
+        mesh.userData.faces = faces;
+        mesh.userData.layer = layer;
+        groupFor(layer).add(mesh);
+        meshes.push(mesh);
+    }
+    return meshes;
+}
+
+function featureAt(hit) {
+    const faces = hit.object.userData.faces;
+    if (!faces || hit.faceIndex == null) return null;
+    let first = 0, last = faces.length - 1;
+    while (first < last) {
+        const middle = Math.floor((first + last) / 2);
+        if (hit.faceIndex < faces[middle].end) last = middle;
+        else first = middle + 1;
+    }
+    return faces[first]?.feature || null;
+}
+
+export async function threeMap(element, world, selectPoint, options = {}) {
+    if (!world || world.boundaryOnly) throw Error("Load road and building vectors before opening 3D");
+
+    const T = await import("../vendor/three/three.module.js");
+    const scene = new T.Scene();
+    const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    scene.background = new T.Color("#dce4e6");
+    scene.add(new T.HemisphereLight(0xffffff, 0x869080, 2.1));
+    const sun = new T.DirectionalLight(0xfff4e6, 2);
+    sun.position.set(200, 350, 150);
+    scene.add(sun);
+
+    const canvas = renderer.domElement;
+    element.replaceChildren(canvas);
+    canvas.style.touchAction = "none";
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "Interactive 3D map. Arrow keys pan, plus and minus zoom, Q and E rotate.");
+
+    const projection = world.projection;
+    const camera = new T.OrthographicCamera(-150, 150, 150, -150, 0.1, 50000);
+    const groups = new Map();
+    const materials = new Map();
+    const layers = defaultLayers();
+    const markers = new T.Group();
+    scene.add(markers);
+    groups.set("issues", markers);
+
+    function groupFor(layer) {
+        if (!groups.has(layer)) {
+            const group = new T.Group();
+            scene.add(group);
+            groups.set(layer, group);
+        }
+        return groups.get(layer);
+    }
+
+    function materialFor(layer) {
+        if (!materials.has(layer)) {
+            materials.set(layer, new T.MeshStandardMaterial({
+                color: COLOURS[layer] || layer, side: T.DoubleSide, roughness: 1
+            }));
+        }
+        return materials.get(layer);
+    }
+
+    const [east, south] = projection.toWorld([world.bounds[2], world.bounds[1]]);
+    const extentWidth = Math.abs(east) * 2;
+    const extentDepth = Math.abs(south) * 2;
+    const floor = new T.Mesh(
+        new T.PlaneGeometry(extentWidth + 300, extentDepth + 300),
+        materialFor("#cbd3c7")
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.1;
+    scene.add(floor);
+
+    const features = makeBatches(T, world, materialFor, groupFor);
+    const boundaryMaterial = new T.LineBasicMaterial({ color: 0x087d79 });
+    for (const polygon of parts(world.ward.geometry)) {
+        for (const ring of polygon) {
+            const geometry = new T.BufferGeometry().setFromPoints(
+                ring.map(projection.toWorld).map(([x, z]) => new T.Vector3(x, 0.35, z))
+            );
+            groupFor("boundary").add(new T.Line(geometry, boundaryMaterial));
+        }
+    }
+
+    const selection = new T.Mesh(
+        new T.SphereGeometry(1, 12, 8),
+        new T.MeshBasicMaterial({ color: 0x087d79, depthTest: false })
+    );
+    selection.visible = false;
+    selection.renderOrder = 110;
+    scene.add(selection);
+
+    let target = [0, 0];
+    let heading = 0;
+    let elevation = DEFAULT_ELEVATION;
+    let span = 1000;
+    let frame = 0;
+    let disposed = false;
+    let openIssue = () => {};
+    let gesture = null;
+    const pointers = new Map();
+
+    const viewport = () => ({
+        width: Math.max(1, element.clientWidth),
+        height: Math.max(1, element.clientHeight)
+    });
+
+    function maximumSpan() {
+        const size = viewport();
+        return Math.max(12000, fitSpan(extentWidth, extentDepth, size.width, size.height) * 2);
+    }
+
+    function getView() {
+        return {
+            centre: projection.toGeo(target),
+            metresPerPixel: span / viewport().height,
+            bearing: bearing(heading),
+            elevation,
+            is3d: true
+        };
+    }
+
+    function render() {
+        frame = 0;
+        if (disposed) return;
+        const size = viewport();
+        renderer.setSize(size.width, size.height, false);
+        const aspect = size.width / size.height;
+        camera.left = -span * aspect / 2;
+        camera.right = span * aspect / 2;
+        camera.top = span / 2;
+        camera.bottom = -span / 2;
+        const angle = heading * RADIANS;
+        const altitude = elevation * RADIANS;
+        const distance = Math.max(1200, span * 1.6);
+        const horizontal = Math.cos(altitude) * distance;
+        camera.position.set(target[0] + Math.sin(angle) * horizontal,
+            Math.sin(altitude) * distance, target[1] + Math.cos(angle) * horizontal);
+        camera.lookAt(target[0], 0, target[1]);
+        camera.updateProjectionMatrix();
+
+        const markerSize = clamp(span / size.height * 5, 1.3, 60);
+        for (const marker of markers.children) marker.scale.setScalar(markerSize);
+        selection.scale.setScalar(markerSize * 1.2);
+        renderer.render(scene, camera);
+        options.onViewChange?.(getView());
+    }
+
+    function draw() {
+        if (!disposed && !frame) frame = requestAnimationFrame(render);
+    }
+
+    function fit() {
+        target = [0, 0];
+        heading = 0;
+        elevation = DEFAULT_ELEVATION;
+        const size = viewport();
+        span = fitSpan(extentWidth, extentDepth, size.width, size.height, heading, elevation);
+        draw();
+    }
+
+    function zoom(steps) {
+        span = zoomSpan(span, steps, maximumSpan());
+        draw();
+    }
+
+    function rotate(degrees) {
+        heading = bearing(heading + degrees);
+        draw();
+    }
+
+    function north() {
+        heading = 0;
+        draw();
+    }
+
+    function tilt() {
+        elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
+        draw();
+    }
+
+    function setView(view) {
+        if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
+        target = projection.toWorld(view.centre);
+        span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
+        heading = view.is3d ? bearing(view.bearing || 0) : 0;
+        elevation = view.is3d ? clamp(view.elevation || DEFAULT_ELEVATION, 35, 85) : DEFAULT_ELEVATION;
+        draw();
+    }
+
+    function setLayers(next) {
+        Object.assign(layers, next);
+        for (const [name, group] of groups) group.visible = layers[name] !== false;
+        draw();
+    }
+
+    function setSelection(point) {
+        selection.visible = !!point;
+        if (point) {
+            const [x, z] = projection.toWorld(point);
+            selection.position.set(x, 4, z);
+        }
+        draw();
+    }
+
+    function pan(dx, dy) {
+        target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
+        draw();
+    }
+
+    function pick(event) {
+        const bounds = canvas.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        camera.updateMatrixWorld();
+        const ray = new T.Raycaster();
+        ray.setFromCamera(new T.Vector2(
+            (event.clientX - bounds.left) / bounds.width * 2 - 1,
+            -(event.clientY - bounds.top) / bounds.height * 2 + 1
+        ), camera);
+
+        const marker = markers.visible ? ray.intersectObjects(markers.children, false)[0] : null;
+        if (marker) {
+            openIssue(marker.object.userData.issue);
+            return;
+        }
+
+        const visible = features.filter(mesh => mesh.parent.visible);
+        const hit = ray.intersectObjects([...visible, floor], false)[0];
+        if (hit) {
+            selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
+        }
+    }
+
+    function pair() {
+        const [first, second] = [...pointers.values()];
+        return {
+            x: (first.x + second.x) / 2, y: (first.y + second.y) / 2,
+            distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+            angle: Math.atan2(second.y - first.y, second.x - first.x)
+        };
+    }
+
+    canvas.addEventListener("pointerdown", event => {
+        canvas.focus({ preventScroll: true });
+        canvas.setPointerCapture(event.pointerId);
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        gesture = pointers.size === 1
+            ? { kind: event.shiftKey || event.button === 2 ? "rotate" : "pan",
+                x: event.clientX, y: event.clientY, moved: false }
+            : { kind: "multi", ...pair(), moved: true };
+    });
+
+    canvas.addEventListener("pointermove", event => {
+        if (!pointers.has(event.pointerId) || !gesture) return;
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pointers.size >= 2) {
+            const next = pair();
+            if (gesture.kind === "multi") {
+                span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
+                pan(next.x - gesture.x, next.y - gesture.y);
+                heading = bearing(heading - (next.angle - gesture.angle) / RADIANS);
+                draw();
+            }
+            gesture = { kind: "multi", ...next, moved: true };
+        } else {
+            const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+            if (gesture.moved || Math.hypot(dx, dy) > 4) {
+                if (gesture.kind === "rotate") rotate(dx * 0.45);
+                else pan(dx, dy);
+                gesture = { ...gesture, x: event.clientX, y: event.clientY, moved: true };
+            }
+        }
+    });
+
+    function release(event, cancelled = false) {
+        if (!pointers.has(event.pointerId)) return;
+        if (!cancelled && pointers.size === 1 && gesture && !gesture.moved &&
+            gesture.kind === "pan") pick(event);
+        pointers.delete(event.pointerId);
+        if (pointers.size === 1) {
+            const remaining = [...pointers.values()][0];
+            gesture = { kind: "pan", ...remaining, moved: true };
+        } else if (pointers.size >= 2) {
+            gesture = { kind: "multi", ...pair(), moved: true };
+        } else gesture = null;
+    }
+
+    canvas.addEventListener("pointerup", event => release(event));
+    canvas.addEventListener("pointercancel", event => release(event, true));
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
+    canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+        span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
+        draw();
+    }, { passive: false });
+
+    canvas.addEventListener("keydown", event => {
+        const actions = {
+            "+": () => zoom(1), "=": () => zoom(1), "-": () => zoom(-1),
+            Home: fit, q: () => rotate(-15), e: () => rotate(15), t: tilt,
+            ArrowLeft: () => pan(60, 0), ArrowRight: () => pan(-60, 0),
+            ArrowUp: () => pan(0, 60), ArrowDown: () => pan(0, -60)
+        };
+        if (actions[event.key]) {
+            event.preventDefault();
+            actions[event.key]();
+        }
+    });
+
+    function clearMarkers() {
+        for (const marker of [...markers.children]) {
+            markers.remove(marker);
+            marker.geometry.dispose();
+            marker.material.dispose();
+        }
+    }
+
+    const observer = new ResizeObserver(draw);
+    observer.observe(element);
+    fit();
+    if (options.view) setView(options.view);
+
+    return {
+        label: "Three.js 3D",
+        getView, setView, fit, zoom, rotate, north, tilt, setLayers, setSelection,
+        focus(point) {
+            target = projection.toWorld(point);
+            span = Math.min(span, 160);
+            setSelection(point);
+            draw();
+        },
+        setIssues(records, open) {
+            openIssue = open;
+            clearMarkers();
+            for (const record of records.slice(0, 600)) {
+                const [x, z] = projection.toWorld(record.location);
+                const marker = new T.Mesh(new T.SphereGeometry(1, 10, 8),
+                    new T.MeshBasicMaterial({ color: markerColour(record.category), depthTest: false }));
+                marker.position.set(x, 3, z);
+                marker.userData.issue = record.id;
+                marker.renderOrder = 100;
+                markers.add(marker);
+            }
+            draw();
+        },
+        resize: draw,
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+            clearMarkers();
+            const geometries = new Set(), usedMaterials = new Set();
+            scene.traverse(object => {
+                if (object.geometry) geometries.add(object.geometry);
+                if (object.material) usedMaterials.add(object.material);
+            });
+            geometries.forEach(geometry => geometry.dispose());
+            usedMaterials.forEach(material => material.dispose());
+            renderer.dispose();
+            renderer.forceContextLoss();
+            canvas.remove();
+        }
+    };
+}

@@ -1,7 +1,7 @@
 import {
     coord,
     requireThat
-} from "./domain.mjs";
+} from "./validation.mjs";
 const R = 6371008.8, D = Math.PI / 180, origin = [72.8246, 19.1431];
 export function projection(o = origin) {
     coord(o);

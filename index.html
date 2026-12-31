@@ -19,7 +19,7 @@
                 <h1>Civic Intelligence 
                     <small>Mumbai · Ward 60</small>
                 </h1>
-                <p class="sub">v0.4.1 · private by design · no complaint submission</p>
+                <p class="sub">v0.4.2 · private by design · no complaint submission</p>
             </div>
             <div id="workspace-badge" class="badge">Opening workspace</div>
         </header>
@@ -41,6 +41,17 @@
                     <button id="zoom-selected">Centre on selection</button>
                     <button id="load-vectors">Load 3D / OSM vectors</button>
                     <button id="osm-tiles" hidden>Show online basemap</button>
+                    <details class="local-layer-menu">
+                        <summary>Map layers</summary>
+                        <label><input type="checkbox" data-map-layer="building" checked> Buildings</label>
+                        <label><input type="checkbox" data-map-layer="road" checked> Roads</label>
+                        <label><input type="checkbox" data-map-layer="footpath" checked> Footpaths</label>
+                        <label><input type="checkbox" data-map-layer="landuse" checked> Parks</label>
+                        <label><input type="checkbox" data-map-layer="tree" checked> Trees</label>
+                        <label><input type="checkbox" data-map-layer="water" checked> Water</label>
+                        <label><input type="checkbox" data-map-layer="boundary" checked> Ward boundary</label>
+                        <label><input type="checkbox" data-map-layer="issues" checked> Observations</label>
+                    </details>
                     <label>Category 
                         <select id="map-category">
                         </select>
@@ -50,8 +61,27 @@
                         </select>
                     </label>
                 </div>
-                <div id="map" aria-label="Interactive geographic map">
+                <div class="map-stage">
+                    <div id="map" aria-label="Interactive geographic map"></div>
+                    <div class="map-navigation" aria-label="Map navigation">
+    <div class="map-button-stack">
+        <button id="map-zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+        <button id="map-zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+    </div>
+    <button id="map-fit" type="button" aria-label="Fit ward to view" title="Fit ward to view">⌂</button>
+    <button id="map-north" type="button" aria-label="Reset north" title="Reset north" hidden>↑ N</button>
+    <div class="map-button-stack">
+        <button id="map-rotate-left" type="button" aria-label="Rotate left" title="Rotate left" hidden>↶</button>
+        <button id="map-rotate-right" type="button" aria-label="Rotate right" title="Rotate right" hidden>↷</button>
+    </div>
+    <button id="map-tilt" type="button" aria-label="Change tilt" title="Change tilt" hidden>65°</button>
+</div>
+<div class="map-indicators" aria-hidden="true">
+    <span id="map-bearing">N ↑</span>
+    <span id="map-scale"></span>
+</div>
                 </div>
+                <p id="map-gesture" class="sub"></p>
                 <div class="map-foot">
                     <span id="geo-label">
                     </span>

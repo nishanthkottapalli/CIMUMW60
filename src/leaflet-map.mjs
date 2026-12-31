@@ -1,0 +1,207 @@
+import { COLOURS, defaultLayers, markerColour, featureName } from "./map-style.mjs";
+import { clamp, leafletResolution, leafletZoom } from "./map-camera.mjs";
+
+const toLatLng = point => [point[1], point[0]];
+const toGeo = point => [point.lng, point.lat];
+
+export async function leafletMap(element, world, selectPoint, options = {}) {
+    const L = await import("../vendor/leaflet/leaflet.esm.js");
+    const map = L.map(element, {
+        preferCanvas: false,
+        zoomControl: false,
+        attributionControl: true,
+        zoomSnap: 0.5,
+        zoomDelta: 0.5,
+        minZoom: 12,
+        maxZoom: 21,
+        zoomAnimation: false,
+        fadeAnimation: false,
+        markerZoomAnimation: false,
+        inertia: false,
+        trackResize: false
+    });
+
+    let disposed = false;
+    const layers = defaultLayers();
+    const groups = new Map();
+    const selectionGroup = L.layerGroup().addTo(map);
+    const issueGroup = L.layerGroup().addTo(map);
+    let tileLayer = null;
+
+    function getView() {
+        const centre = map.getCenter();
+        return {
+            centre: toGeo(centre),
+            metresPerPixel: leafletResolution(centre.lat, map.getZoom()),
+            bearing: 0,
+            elevation: 90,
+            is3d: false
+        };
+    }
+
+    function notify() {
+        if (!disposed) options.onViewChange?.(getView());
+    }
+
+    function fit() {
+        if (disposed) return;
+        if (world) {
+            const [west, south, east, north] = world.bounds;
+            map.fitBounds([[south, west], [north, east]], {
+                padding: [36, 36], animate: false
+            });
+        } else {
+            map.setView([19.1431, 72.8246], 15.5, { animate: false });
+        }
+        notify();
+    }
+
+    map.setView([19.1431, 72.8246], 16, { animate: false });
+    const attribution = world?.synthetic ? "Test geography" :
+        '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
+    map.attributionControl.addAttribution(attribution);
+    if (world?.vectors.tileDerived) {
+        map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
+    }
+
+    function setOnlineTiles(enabled) {
+        if (disposed) return;
+        if (enabled && !tileLayer) {
+            tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxNativeZoom: 19, maxZoom: 21,
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                referrerPolicy: "strict-origin-when-cross-origin"
+            }).addTo(map);
+        } else if (!enabled && tileLayer) {
+            map.removeLayer(tileLayer);
+            tileLayer = null;
+        }
+    }
+
+    setOnlineTiles(options.onlineTiles);
+
+    function group(id) {
+        if (!groups.has(id)) groups.set(id, L.layerGroup().addTo(map));
+        return groups.get(id);
+    }
+
+    for (const feature of world?.vectors.features || []) {
+        const layer = feature.properties.layer;
+        const colour = COLOURS[layer] || "#8a999b";
+        const geometry = L.geoJSON(feature, {
+            bubblingMouseEvents: false,
+            style: {
+                color: layer === "road" ? "#b1b4ad" : colour,
+                weight: layer === "road" ? 4 : 1,
+                fillColor: colour,
+                fillOpacity: 0.78,
+                bubblingMouseEvents: false
+            },
+            pointToLayer: (_, point) => L.circleMarker(point, {
+                radius: layer === "tree" ? 3 : 4,
+                color: colour, fillOpacity: 0.85, bubblingMouseEvents: false
+            })
+        });
+        const name = feature.properties.tags?.name;
+        if (name) {
+            const label = document.createElement("span");
+            label.textContent = name;
+            geometry.bindTooltip(label);
+        }
+        geometry.on("click", event => {
+            if (!disposed) selectPoint(toGeo(event.latlng), feature);
+        });
+        geometry.addTo(group(layer));
+    }
+
+    if (world) {
+        L.geoJSON(world.ward, {
+            interactive: false,
+            style: { color: "#087d79", weight: 3, dashArray: "7 5", fillOpacity: 0.025 }
+        }).addTo(group("boundary"));
+    }
+    groups.set("issues", issueGroup);
+
+    function setLayers(next) {
+        if (disposed) return;
+        Object.assign(layers, next);
+        for (const [key, layer] of groups) {
+            if (layers[key] === false && map.hasLayer(layer)) map.removeLayer(layer);
+            if (layers[key] !== false && !map.hasLayer(layer)) layer.addTo(map);
+        }
+    }
+
+    function setSelection(point) {
+        selectionGroup.clearLayers();
+        if (!point) return;
+        L.circleMarker(toLatLng(point), {
+            radius: 9, color: "#ffffff", weight: 3, fillColor: "#087d79",
+            fillOpacity: 1, interactive: false
+        }).addTo(selectionGroup);
+    }
+
+    function resize() {
+        if (disposed || !element.clientWidth || !element.clientHeight) return;
+        map.invalidateSize({ animate: false, pan: false, debounceMoveend: false });
+        notify();
+    }
+
+    function setView(view) {
+        if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
+        map.setView(
+            toLatLng(view.centre),
+            clamp(leafletZoom(view.centre[1], view.metresPerPixel), 12, 21),
+            { animate: false }
+        );
+        notify();
+    }
+
+    map.on("click", event => { if (!disposed) selectPoint(toGeo(event.latlng), null); });
+    map.on("moveend zoomend", notify);
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(element);
+    fit();
+    if (options.view) setView(options.view);
+
+    return {
+        label: "Leaflet 2D",
+        getView,
+        setView,
+        setOnlineTiles,
+        setLayers,
+        setSelection,
+        fit,
+        zoom(steps) {
+            if (disposed) return;
+            map.setZoom(clamp(map.getZoom() + steps * 0.5, 12, 21), { animate: false });
+            notify();
+        },
+        focus(point) {
+            if (disposed) return;
+            map.stop();
+            map.setView(toLatLng(point), Math.max(map.getZoom(), 17.5), { animate: false });
+            setSelection(point);
+        },
+        setIssues(records, openIssue) {
+            if (disposed) return;
+            issueGroup.clearLayers();
+            for (const record of records.slice(0, 600)) {
+                const marker = L.circleMarker(toLatLng(record.location), {
+                    radius: 7, color: "#ffffff", fillColor: markerColour(record.category),
+                    weight: 2, fillOpacity: 1, bubblingMouseEvents: false
+                });
+                marker.bindTooltip(record.category);
+                marker.on("click", () => { if (!disposed) openIssue(record.id); });
+                marker.addTo(issueGroup);
+            }
+        },
+        resize,
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            resizeObserver.disconnect();
+            map.stop();
+            map.remove();
+        }
+    };
+}
