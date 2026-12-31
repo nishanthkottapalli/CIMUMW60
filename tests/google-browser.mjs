@@ -24,6 +24,7 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const base="http://127.0.0.1:"+server.address().port;
 let browser;
+let page;
 try{
     browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -42,7 +43,7 @@ try{
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
     await context.route("https://cdn.jsdelivr.net/**",route=>route.fulfill({contentType:"application/json",
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
-    const page=await context.newPage();
+    page=await context.newPage();
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
     await page.goto(base);
     await page.waitForFunction(()=>!document.querySelector("#send").disabled);
@@ -84,4 +85,7 @@ try{
     assert.deepEqual(errors,[]);
     await context.close();
     console.log("Google RPC adapter: anonymous mobile image report, interrupted write recovery, receipt and empty approved board passed.");
+}catch(error){
+    if(page) console.log("Synthetic test state:",await page.locator("#message").textContent().catch(()=>""),app.tables.Reports.slice(1).map(row=>row[4]));
+    throw error;
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

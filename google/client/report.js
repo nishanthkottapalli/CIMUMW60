@@ -31,7 +31,7 @@
         $("report-fields").disabled = busy || !!pending || !config?.accepting;
         $("send").disabled = busy || !config?.accepting;
         $("send").textContent = pending ? "Retry same submission" : "Send anonymously";
-        $("reset").disabled = busy;
+        $("clear-report").disabled = busy;
     }
     function clearPreview() {
         editVersion++;
@@ -185,7 +185,7 @@
     }
     function reset() {
         if(pending && !confirm("Discard the unconfirmed submission? Save its tracking code first."))return;
-        pending=null;category=null;removePhoto();$("report-form").reset();$("receipt").hidden=true;
+        pending=null;category=null;removePhoto();HTMLFormElement.prototype.reset.call($("report-form"));$("receipt").hidden=true;
         if(config)renderCategories();$("extra-fields").replaceChildren();$("category-selection").textContent="Choose an issue";
         $("photo-controls").hidden=true;marker?.remove();marker=null;timeNow();say("");sync();
     }
@@ -217,7 +217,7 @@
             if(result.report_id!==pending.report_id||!statusLabels[result.status])throw Error("Unconfirmed response. Retry the same report.");
             $("receipt-status").textContent=statusLabels[result.status];
             $("lookup-code").value=$("receipt-code").value;
-            pending=null;removePhoto();$("report-form").reset();category=null;renderCategories();timeNow();
+            pending=null;removePhoto();HTMLFormElement.prototype.reset.call($("report-form"));category=null;renderCategories();timeNow();
             $("extra-fields").replaceChildren();$("category-selection").textContent="Choose an issue";
             $("photo-controls").hidden=true;
             say("Report received. Keep the private tracking code.");
@@ -225,7 +225,7 @@
         finally{busy=false;sync();}
     }
     $("report-form").onsubmit=send;
-    $("reset").onclick=reset;
+    $("clear-report").onclick=reset;
     $("retry-config").onclick=connect;
     $("lookup-form").onsubmit=async event=>{
         event.preventDefault();
