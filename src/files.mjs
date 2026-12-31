@@ -1,20 +1,331 @@
-import {replay,requireThat,isHash,uuid,now} from "./domain.mjs";
-export async function sha(blob){return [...new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer()))].map(x=>x.toString(16).padStart(2,"0")).join("");}
-export function base64(bytes){let s="";for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);}
-export function decode64(s){requireThat(typeof s==="string"&&s.length<=160*1024*1024&&/^[A-Za-z0-9+/]*={0,2}$/.test(s),"Invalid Base64");return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
-export async function read(dir,name){try{return await (await dir.getFileHandle(name)).getFile();}catch(e){if(e.name==="NotFoundError")return null;throw e;}}
-export async function write(dir,name,data){const h=await dir.getFileHandle(name,{create:true}),w=await h.createWritable();try{await w.write(data);await w.close();}catch(e){try{await w.abort();}catch{}throw e;}}
-export class Files{
- constructor(root,images,workspace){Object.assign(this,{root,images,workspace});}
- static async open(workspace){requireThat(navigator.storage?.getDirectory&&navigator.locks,"Secure browser with OPFS and Web Locks required; no silent memory fallback");const root=await (await navigator.storage.getDirectory()).getDirectoryHandle("cimumw60-v04-"+workspace,{create:true});return new Files(root,await root.getDirectoryHandle("images",{create:true}),workspace);}
- lock(fn){return navigator.locks.request("cimumw60-v04-"+this.workspace,fn);}
- async events(){const f=await read(this.root,"events.json");if(!f)return [];requireThat(f.size<=32*1024*1024,"Event file too large");const d=JSON.parse(await f.text());requireThat(d.schema==="cimumw60.events.v1"&&d.workspace===this.workspace,"Wrong workspace");replay(d.events,this.workspace);return d.events;}
- async append(type,payload,expected){return this.lock(async()=>{const old=await this.events();requireThat(expected===old.length,"Workspace changed in another tab; reload");const events=[...old,{id:uuid(),seq:old.length+1,workspace:this.workspace,type,at:now(),payload}];const state=replay(events,this.workspace);for(const r of state.records)for(const o of r.observations)for(const h of o.media)requireThat(await read(this.images,h),"Missing original image");for(const a of state.approvals)requireThat(await read(this.images,a.image_sha256),"Missing approved derivative");await this.saveEvents(events);return events;});}
- async saveEvents(events){const s=JSON.stringify({schema:"cimumw60.events.v1",workspace:this.workspace,events});requireThat(new Blob([s]).size<=32*1024*1024,"Event file budget reached");await write(this.root,"events.json",s);}
- async putImage(blob){requireThat(blob.size>0&&blob.size<=8*1024*1024&&["image/png","image/jpeg","image/webp"].includes(blob.type),"Only PNG/JPEG/WebP up to 8 MiB");const h=await sha(blob);await this.lock(async()=>{const f=await read(this.images,h);if(f)requireThat(await sha(f)===h,"Existing image corrupted");else await write(this.images,h,blob);});return h;}
- async image(h){requireThat(isHash(h),"Invalid image digest");const f=await read(this.images,h);requireThat(f&&await sha(f)===h,"Image missing or corrupted");return f;}
- async geography(){const f=await read(this.root,"geography.json");return f?JSON.parse(await f.text()):null;}
- async putGeography(g){requireThat(this.workspace==="field","Real geography belongs in field workspace");const s=JSON.stringify(g);requireThat(new Blob([s]).size<=60*1024*1024,"Geography too large");await this.lock(()=>write(this.root,"geography.json",s));}
- async backup(){return this.lock(async()=>{const events=await this.events(),state=replay(events,this.workspace),hashes=new Set([...state.records.flatMap(r=>r.observations.flatMap(o=>o.media)),...state.approvals.map(a=>a.image_sha256)]),images={};let bytes=0;for(const h of hashes){const f=await this.image(h);bytes+=f.size;requireThat(bytes<=64*1024*1024,"Image backup budget exceeded; export smaller workspace");images[h]=base64(new Uint8Array(await f.arrayBuffer()));}return {schema:"cimumw60.backup.v1",workspace:this.workspace,events,images,geography:await this.geography()};});}
- async restore(b,validateGeo){requireThat(b?.schema==="cimumw60.backup.v1"&&b.workspace===this.workspace,"Wrong backup/workspace");const s=replay(b.events,this.workspace),required=new Set([...s.records.flatMap(r=>r.observations.flatMap(o=>o.media)),...s.approvals.map(a=>a.image_sha256)]);requireThat(b.images&&Object.keys(b.images).length===required.size,"Invalid backup images");const files=[];let bytes=0;for(const h of required){const blob=new Blob([decode64(b.images[h])]);bytes+=blob.size;requireThat(bytes<=64*1024*1024&&blob.size<=8*1024*1024&&await sha(blob)===h,"Backup integrity failure");files.push([h,blob]);}if(b.geography){requireThat(this.workspace==="field","Geography cannot cross workspaces");validateGeo(b.geography);}await this.lock(async()=>{for(const [h,f] of files)await write(this.images,h,f);if(b.geography)await write(this.root,"geography.json",JSON.stringify(b.geography));else try{await this.root.removeEntry("geography.json");}catch(e){if(e.name!=="NotFoundError")throw e;}await this.saveEvents(b.events);});}
+import { replay, requireThat, isHash, uuid, now } from "./domain.mjs";
+
+const MiB = 1024 * 1024;
+const MAX_IMAGE = 8 * MiB;
+const MAX_SNAPSHOT = 64 * MiB;
+const MAX_BACKUP = 128 * MiB;
+
+// Blob digests identify immutable binary evidence. A digest verifies bytes,
+// not the truth of the event or the photographer's identity.
+export async function sha(blob) {
+    const bytes = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return Array.from(new Uint8Array(bytes), byte =>
+        byte.toString(16).padStart(2, "0")
+    ).join("");
+}
+
+export function base64(bytes) {
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
+    }
+    return btoa(binary);
+}
+
+export function decode64(value) {
+    requireThat(
+        typeof value === "string" &&
+        value.length <= 4 * Math.ceil(MAX_IMAGE / 3) &&
+        value.length % 4 === 0 &&
+        /^[A-Za-z0-9+/]*={0,2}$/.test(value),
+        "Invalid image Base64"
+    );
+    return Uint8Array.from(atob(value), character => character.charCodeAt(0));
+}
+
+// OPFS contains ordinary JSON and image files, not database records.
+export async function read(directory, name) {
+    try {
+        const handle = await directory.getFileHandle(name);
+        return await handle.getFile();
+    } catch (error) {
+        if (error.name === "NotFoundError") return null;
+        throw error;
+    }
+}
+
+export async function write(directory, name, data) {
+    const handle = await directory.getFileHandle(name, { create: true });
+    const writer = await handle.createWritable();
+    try {
+        await writer.write(data);
+        await writer.close();
+    } catch (error) {
+        try {
+            await writer.abort();
+        } catch {
+            // A writer may already have closed. Preserve the original error.
+        }
+        throw error;
+    }
+}
+
+function imageReferences(state) {
+    const originals = state.records.flatMap(issue =>
+        issue.observations.flatMap(observation => observation.media)
+    );
+    const derivatives = state.approvals.map(approval => approval.image_sha256);
+    return new Set([...originals, ...derivatives]);
+}
+
+async function hasImageSignature(blob) {
+    const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+    const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    const png = [137, 80, 78, 71, 13, 10, 26, 10].every(
+        (byte, index) => bytes[index] === byte
+    );
+    const webp =
+        String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+        String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+    return jpeg || png || webp;
+}
+
+/**
+ * Each workspace has its own directory and lock. All logical state is saved
+ * in one replaceable JSON snapshot; evidence is addressed by content hash.
+ *
+ * A failed write can leave an unreferenced blob, but cannot commit half of a
+ * record or replace the geography independently of its restored event stream.
+ */
+export class Files {
+    constructor(root, images, workspace) {
+        this.root = root;
+        this.images = images;
+        this.workspace = workspace;
+    }
+
+    static async open(workspace) {
+        requireThat(
+            ["evaluation", "field"].includes(workspace),
+            "Unknown workspace"
+        );
+        requireThat(
+            navigator.storage?.getDirectory && navigator.locks,
+            "Secure browser with OPFS and Web Locks required"
+        );
+        const storage = await navigator.storage.getDirectory();
+        const root = await storage.getDirectoryHandle(
+            "cimumw60-v04-" + workspace,
+            { create: true }
+        );
+        const images = await root.getDirectoryHandle("images", { create: true });
+        return new Files(root, images, workspace);
+    }
+
+    lock(operation) {
+        return navigator.locks.request(
+            "cimumw60-v04-" + this.workspace,
+            operation
+        );
+    }
+
+    async snapshot() {
+        const file = await read(this.root, "workspace.json");
+        if (file) {
+            requireThat(file.size <= MAX_SNAPSHOT, "Workspace file too large");
+            const snapshot = JSON.parse(await file.text());
+            requireThat(
+                snapshot.schema === "cimumw60.workspace.v1" &&
+                snapshot.workspace === this.workspace,
+                "Wrong workspace"
+            );
+            replay(snapshot.events, this.workspace);
+            return snapshot;
+        }
+
+        // Compatibility with the earlier v0.4.0 candidate file layout.
+        const oldEvents = await read(this.root, "events.json");
+        const oldGeography = await read(this.root, "geography.json");
+        let events = [];
+
+        if (oldEvents) {
+            requireThat(oldEvents.size <= 32 * MiB, "Legacy events too large");
+            const legacy = JSON.parse(await oldEvents.text());
+            requireThat(
+                legacy.schema === "cimumw60.events.v1" &&
+                legacy.workspace === this.workspace,
+                "Wrong legacy workspace"
+            );
+            events = legacy.events;
+            replay(events, this.workspace);
+        }
+
+        return {
+            schema: "cimumw60.workspace.v1",
+            workspace: this.workspace,
+            events,
+            geography: oldGeography ? JSON.parse(await oldGeography.text()) : null
+        };
+    }
+
+    async events() {
+        return (await this.snapshot()).events;
+    }
+
+    async geography() {
+        return (await this.snapshot()).geography ?? null;
+    }
+
+    async checkBudget(snapshot, pendingFiles = new Map()) {
+        const state = replay(snapshot.events, this.workspace);
+        const json = JSON.stringify(snapshot);
+        let estimatedBytes = new Blob([json]).size + 2048;
+        requireThat(estimatedBytes <= MAX_SNAPSHOT, "Workspace metadata limit");
+
+        // JSON backups embed evidence as Base64: four bytes per three bytes.
+        for (const hash of imageReferences(state)) {
+            const file = pendingFiles.get(hash) ?? await read(this.images, hash);
+            requireThat(file && file.size <= MAX_IMAGE, "Missing or invalid image");
+            estimatedBytes += 4 * Math.ceil(file.size / 3) + 80;
+        }
+
+        requireThat(
+            estimatedBytes <= MAX_BACKUP - 4096,
+            "Portable backup budget reached"
+        );
+        return json;
+    }
+
+    async commit(snapshot, pendingFiles) {
+        const json = await this.checkBudget(snapshot, pendingFiles);
+        await write(this.root, "workspace.json", json);
+    }
+
+    async append(type, payload, expectedCount) {
+        return this.lock(async () => {
+            const current = await this.snapshot();
+            requireThat(
+                expectedCount === current.events.length,
+                "Workspace changed in another tab; reopen workspace"
+            );
+            const event = {
+                id: uuid(),
+                seq: current.events.length + 1,
+                workspace: this.workspace,
+                type,
+                at: now(),
+                payload
+            };
+            const events = [...current.events, event];
+            await this.commit({ ...current, events });
+            return events;
+        });
+    }
+
+    // Caller holds the workspace lock during initial fixture generation.
+    async saveEvents(events) {
+        const current = await this.snapshot();
+        await this.commit({ ...current, events });
+    }
+
+    async putImage(blob) {
+        requireThat(
+            blob.size > 0 &&
+            blob.size <= MAX_IMAGE &&
+            ["image/png", "image/jpeg", "image/webp"].includes(blob.type) &&
+            await hasImageSignature(blob),
+            "Only valid PNG/JPEG/WebP up to 8 MiB"
+        );
+        const hash = await sha(blob);
+        await this.lock(async () => {
+            const existing = await read(this.images, hash);
+            if (existing) {
+                requireThat(await sha(existing) === hash, "Existing image corrupted");
+            } else {
+                await write(this.images, hash, blob);
+            }
+        });
+        return hash;
+    }
+
+    async image(hash) {
+        requireThat(isHash(hash), "Invalid image digest");
+        const file = await read(this.images, hash);
+        requireThat(file && await sha(file) === hash, "Image missing or corrupted");
+        return file;
+    }
+
+    async putGeography(geography) {
+        requireThat(this.workspace === "field", "Real geography belongs in field workspace");
+        await this.lock(async () => {
+            const current = await this.snapshot();
+            await this.commit({ ...current, geography });
+        });
+    }
+
+    async backup() {
+        return this.lock(async () => {
+            const current = await this.snapshot();
+            await this.checkBudget(current);
+            const images = {};
+
+            for (const hash of imageReferences(replay(current.events, this.workspace))) {
+                const file = await this.image(hash);
+                images[hash] = base64(new Uint8Array(await file.arrayBuffer()));
+            }
+
+            const backup = {
+                schema: "cimumw60.backup.v1",
+                workspace: this.workspace,
+                events: current.events,
+                images,
+                geography: current.geography
+            };
+            requireThat(
+                new Blob([JSON.stringify(backup)]).size <= MAX_BACKUP,
+                "Backup exceeds 128 MiB"
+            );
+            return backup;
+        });
+    }
+
+    async restore(backup, validateGeography) {
+        requireThat(
+            backup?.schema === "cimumw60.backup.v1" &&
+            backup.workspace === this.workspace,
+            "Wrong backup or workspace"
+        );
+        const state = replay(backup.events, this.workspace);
+        const hashes = imageReferences(state);
+        requireThat(
+            backup.images && typeof backup.images === "object" &&
+            !Array.isArray(backup.images) &&
+            Object.keys(backup.images).length === hashes.size,
+            "Invalid backup images"
+        );
+
+        const files = new Map();
+        let bytes = 0;
+        for (const hash of hashes) {
+            const blob = new Blob([decode64(backup.images[hash])]);
+            bytes += blob.size;
+            requireThat(
+                bytes <= MAX_BACKUP && blob.size <= MAX_IMAGE &&
+                await hasImageSignature(blob) && await sha(blob) === hash,
+                "Backup image integrity failure"
+            );
+            files.set(hash, blob);
+        }
+
+        if (backup.geography) {
+            requireThat(this.workspace === "field", "Geography cannot cross workspaces");
+            validateGeography(backup.geography);
+        }
+
+        const snapshot = {
+            schema: "cimumw60.workspace.v1",
+            workspace: this.workspace,
+            events: backup.events,
+            geography: backup.geography ?? null
+        };
+
+        // Validate the entire snapshot before making it visible.
+        await this.lock(async () => {
+            await this.checkBudget(snapshot, files);
+            for (const [hash, blob] of files) {
+                await write(this.images, hash, blob);
+            }
+            await this.commit(snapshot);
+        });
+    }
 }
