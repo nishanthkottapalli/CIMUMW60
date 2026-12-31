@@ -40,6 +40,7 @@ export async function leafletMap(element, world, selectPoint, { onlineTiles = fa
             ? '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · approximate imported boundary'
             : "No imported boundary";
     map.attributionControl.addAttribution(attribution);
+    if (world?.vectors.tileDerived) map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
 
     // Online raster tiles are only available in the public map viewer.
     // Private field mode never sends a viewport derived from a report.

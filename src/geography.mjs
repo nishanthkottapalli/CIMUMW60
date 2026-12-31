@@ -128,7 +128,49 @@ function joined(parts) {
         out.push(r);
     } return out;
 }
+// Tile-derived display geometry is kept distinct from original OSM entities.
+export function parseDisplayVectors(raw, ward) {
+    requireThat(
+        raw.format === "cimumw60.osm-display-v1" &&
+        raw.licence === "ODbL-1.0" &&
+        Array.isArray(raw.features) && raw.features.length <= 30000,
+        "Invalid OSM display vector dataset"
+    );
+    const extent = buffered(ward);
+    const features = [];
+    const ids = new Set();
+    for (const feature of raw.features) {
+        requireThat(
+            feature?.type === "Feature" &&
+            typeof feature.id === "string" && feature.id.startsWith("tile/") &&
+            !ids.has(feature.id) &&
+            ["building", "road", "footpath", "water", "landuse"].includes(feature.properties?.layer) &&
+            feature.properties?.tile_derived === true &&
+            feature.properties.tags &&
+            Object.values(feature.properties.tags).every(value => typeof value === "string"),
+            "Invalid tile-derived feature"
+        );
+        const geometry = feature.geometry;
+        requireThat(
+            geometry && ["Point", "LineString", "MultiLineString", "Polygon", "MultiPolygon"].includes(geometry.type),
+            "Unsupported display geometry"
+        );
+        for (const polygon of parts(geometry)) polygon.forEach(ring);
+        const box = bounds(points(geometry));
+        ids.add(feature.id);
+        if (box[0] > extent[2] || box[2] < extent[0] || box[1] > extent[3] || box[3] < extent[1]) continue;
+        features.push(feature);
+    }
+    return {
+        type: "FeatureCollection", features, skipped: 0, warnings: [],
+        source: "OpenFreeMap · OpenMapTiles · OpenStreetMap contributors — ODbL",
+        timestamp: raw.timestamp || null,
+        tileDerived: true
+    };
+}
+
 export function parseOSM(raw, ward) {
+    if (raw?.format === "cimumw60.osm-display-v1") return parseDisplayVectors(raw, ward);
     requireThat(Array.isArray(raw?.elements) && raw.elements.length <= 300000 && !raw.remark, "Complete bounded Overpass JSON required");
     const ns = new Map(), ws = new Map(), rs = [], warnings = [];
     for (const e of raw.elements) {

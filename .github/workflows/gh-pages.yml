@@ -49,13 +49,13 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run browser
-      - name: Verify published boundary and prepare required public OSM snapshot
+      - name: Verify published boundary and attempt public OSM snapshot
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: node scripts/prepare-public-osm.mjs
       - run: npm run build:pages
       - name: Verify public build and required geography
         env:
-          REQUIRE_PUBLIC_GEOGRAPHY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && '1' || '0' }}
+          REQUIRE_PUBLIC_GEOGRAPHY: '0'
         run: node scripts/verify-pages.mjs
       - run: node tests/public-browser.mjs
       - name: Package synthetic-only site

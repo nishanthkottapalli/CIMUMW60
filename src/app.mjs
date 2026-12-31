@@ -218,7 +218,8 @@ function geographyLabel() {
     if (world.synthetic) return "Synthetic map — not actual Ward 60";
     if (world.boundaryOnly) return "Ward 60 · 3 Oct 2025 · approximate boundary · vectors not loaded";
     return "Ward 60 · " + world.vectors.features.length +
-        " OSM vectors · " + world.vectors.skipped + " parser skips";
+        (world.vectors.tileDerived ? " OSM vectors (tile-derived display)" : " OSM vectors") +
+        " · " + world.vectors.skipped + " parser skips";
 }
 
 async function openWardMap() {

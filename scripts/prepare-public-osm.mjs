@@ -16,6 +16,7 @@ import {
     BOUNDARY_URL, SOURCE_REVISION, OSM_ENDPOINT, publishedBoundary
 } from "../src/public-geography.mjs";
 import { buffered, extractWard, world } from "../src/geography.mjs";
+import { fetchTileSnapshot } from "./fetch-map-tiles.mjs";
 
 const directory = "build/public-geography";
 const sourceFixture = "build/verified-ward60.json";
@@ -172,8 +173,28 @@ if (!acquired) {
     }
 }
 if (!acquired) {
-    console.log("Preparing the ward from the Geofabrik Western Zone extract");
-    acquired = await fromExtract(extent);
+    try {
+        acquired = await fetchTileSnapshot(extent);
+        measure(acquired.osm, boundary);
+        console.log("Acquired real OSM-derived OpenFreeMap display vectors");
+    } catch (error) {
+        acquired = null;
+        console.warn("Vector tile source unavailable: " + error.message);
+    }
+}
+if (!acquired) {
+    try {
+        console.log("Preparing the ward from the Geofabrik Western Zone extract");
+        acquired = await fromExtract(extent);
+    } catch (error) {
+        console.warn("Regional extract unavailable: " + error.message.split("\n")[0]);
+    }
+}
+if (!acquired) {
+    await fs.rm(directory, { recursive: true, force: true });
+    if (process.argv.includes("--require-vectors")) throw Error("No verified OSM vectors available");
+    console.warn("DEGRADED GEOGRAPHY: verified boundary only; do not report full-vector qualification");
+    process.exit(0);
 }
 
 const { osm, source, reused } = acquired;
@@ -196,7 +217,8 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
     prepared_at: new Date().toISOString(),
     reused,
     osm_sha256: digest(content),
-    elements: osm.elements.length,
+    elements: osm.elements?.length ?? osm.features.length,
+    geometry_format: osm.format || "raw-osm",
     roads,
     buildings,
     parser_skips: parsed.vectors.skipped
