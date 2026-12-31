@@ -112,8 +112,9 @@ function validateVectors(osm, boundary) {
     const geography = { boundary, osm };
     const parsed = world(geography);
     requireThat(
-        parsed.vectors.features.some(feature => feature.properties.layer === "road"),
-        "No OSM road geometry was returned"
+        parsed.vectors.features.filter(feature => feature.properties.layer === "road").length >= 10 &&
+        parsed.vectors.features.filter(feature => feature.properties.layer === "building" && ["Polygon", "MultiPolygon"].includes(feature.geometry.type)).length >= 10,
+        "OSM snapshot lacks adequate road and building geometry"
     );
     return geography;
 }
@@ -153,10 +154,9 @@ export async function loadPublishedVectors(boundary, { refresh = false, offlineO
     if (offlineOnly || snapshotOnly) throw Error("No locally available OSM vector snapshot");
 
     try {
-        const osm = await fetchJSON(OSM_ENDPOINT, {
-            method: "POST",
-            body: new URLSearchParams({ data: query(buffered(extractWard(boundary))) })
-        });
+        const url = new URL(OSM_ENDPOINT);
+        url.searchParams.set("data", query(buffered(extractWard(boundary))));
+        const osm = await fetchJSON(url);
         const geography = validateVectors(osm, boundary);
         await save(key, { revision: SOURCE_REVISION, at: Date.now(), osm });
         return geography;

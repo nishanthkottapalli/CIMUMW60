@@ -34,9 +34,9 @@ try {
     assert.equal(manifest.licence, "ODbL-1.0");
     assert.equal(manifest.boundary_revision, SOURCE_REVISION);
     assert.equal(manifest.osm_sha256, createHash("sha256").update(raw).digest("hex"));
-    assert.ok(manifest.roads > 0 && manifest.buildings > 0);
+    assert.ok(manifest.roads >= 10 && manifest.buildings >= 10);
     console.log("Public OSM snapshot provenance verified.");
 } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    console.log("No public vector snapshot bundled; online boundary and basemap fallback.");
+    if (error.code !== "ENOENT" || process.env.REQUIRE_PUBLIC_GEOGRAPHY === "1") throw error;
+    console.log("No public vector snapshot bundled in non-deployment test.");
 }

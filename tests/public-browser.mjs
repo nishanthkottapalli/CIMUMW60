@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 import { BOUNDARY_URL } from "../src/public-geography.mjs";
 
@@ -19,7 +20,7 @@ try {
     // External geography is exercised in the separate source-verification
     // step. Here use a deterministic response in the publisher's schema.
     // Do not request OSM tiles from an automated test.
-    const boundary = {
+    let boundary = {
         type: "FeatureCollection",
         features: [{
             type: "Feature",
@@ -34,6 +35,14 @@ try {
             ]] }
         }]
     };
+    let verifiedSnapshot = false;
+    try {
+        boundary = JSON.parse(await fs.readFile("build/verified-ward60.json", "utf8"));
+        await fs.access("_site/data/public-geography/osm.json");
+        verifiedSnapshot = true;
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
     await context.route(BOUNDARY_URL, route => route.fulfill({
         status: 200, contentType: "application/json",
         headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
@@ -46,6 +55,16 @@ try {
     await page.waitForFunction(() => document.querySelector("#ward-map").classList.contains("active") &&
         document.querySelector("#geo-label").textContent.includes("Ward 60") &&
         document.querySelector("#engine").textContent.includes("Leaflet"));
+    if (verifiedSnapshot) {
+        await page.waitForFunction(() => document.querySelector("#geo-label").textContent.includes("OSM vectors"));
+        assert.equal(await page.locator("#mode3d").isEnabled(), true);
+        await page.locator("#mode3d").click();
+        await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Three.js"), { timeout: 60000 });
+        assert.equal(await page.locator("#map canvas").count() > 0, true);
+        await page.locator("#mode2d").click();
+        await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet"));
+        console.log("Verified real-source boundary and bundled road/building snapshot rendered in both engines.");
+    }
     assert.equal(await page.locator("#new-report").isDisabled(), true);
     assert.equal(await page.locator("#field").isDisabled(), true);
     await page.locator("#demo-map").click();
