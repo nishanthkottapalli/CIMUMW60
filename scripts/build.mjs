@@ -16,21 +16,38 @@ if (publicBuild) {
     await fs.mkdir(output);
     const revision = process.env.GITHUB_SHA || "local";
     if (!/^(local|[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) throw Error("Invalid release revision");
-    const html = (await fs.readFile("public/index.html", "utf8")).replace(
+    const configured = process.env.CIMUMW60_INTAKE_URL || "";
+    let intakeURL = "";
+    let intakeOrigin = "";
+    if (configured) {
+        const url = new URL(configured);
+        const testLocal = process.env.CIMUMW60_INTAKE_TEST === "1" &&
+            url.protocol === "http:" && url.hostname === "127.0.0.1";
+        if ((!testLocal && url.protocol !== "https:") ||
+            url.username || url.password || url.search || url.hash ||
+            !/^[a-zA-Z0-9.:-]+$/.test(url.host)) {
+            throw Error("Provide a trusted HTTPS intake base URL");
+        }
+        intakeURL = url.href.replace(/\/?$/, "/");
+        intakeOrigin = url.origin;
+    }
+    let html = (await fs.readFile("public/index.html", "utf8")).replace(
         'name="cimumw60-revision" content="local"',
         'name="cimumw60-revision" content="' + revision + '"'
     );
+    if (intakeOrigin) html = html.replace("connect-src 'self' ", "connect-src 'self' " + intakeOrigin + " ");
     await fs.writeFile(path.join(output, "index.html"), html);
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
         "src/maps.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
-        "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs",
+        "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/public-report.mjs", "src/image-editor.mjs",
         "src/validation.mjs", "manifest.webmanifest", "assets/icon.svg"
     ]) {
         await copy(file, path.join(output, file));
     }
+    await fs.writeFile(path.join(output, "src/intake-config.mjs"), "export const INTAKE_URL = " + JSON.stringify(intakeURL) + ";\n");
     await fs.writeFile(path.join(output, ".nojekyll"), "");
     await fs.mkdir(path.join(output, "data"));
 

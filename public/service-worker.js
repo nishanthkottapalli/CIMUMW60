@@ -1,9 +1,9 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v043-3";
+const CACHE = "cimumw60-pages-v050-1";
 const SHELL = [
     "./", "./index.html", "./styles/public.css", "./styles/map-controls.css",
     "./manifest.webmanifest", "./assets/icon.svg",
-    "./src/public-app.mjs", "./src/maps.mjs", "./src/leaflet-map.mjs",
+    "./src/public-app.mjs", "./src/public-report.mjs", "./src/image-editor.mjs", "./src/intake-config.mjs", "./src/maps.mjs", "./src/leaflet-map.mjs",
     "./src/three-map.mjs", "./src/map-camera.mjs", "./src/map-style.mjs",
     "./src/map-navigation.mjs", "./src/geography.mjs", "./src/public-geography.mjs",
     "./src/taxonomy.mjs", "./src/validation.mjs",
