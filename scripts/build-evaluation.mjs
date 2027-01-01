@@ -18,7 +18,6 @@ export async function buildEvaluation(output) {
     const reporter = await read("google/client/report.js");
     html = html.replace('<base target="_top">','<meta name="referrer" content="no-referrer">')
         .replace(/https:\/\/nishanthkottapalli\.github\.io\/CIMUMW60\//g,"./")
-        .replace("v0.5.4","v0.5.4")
         .replace("Citizens' reporting website","Supervised evaluation")
         .replace("Connecting to reporting service…","Preparing the local evaluation form…")
         .replace("Retry connection","Reload map / form")

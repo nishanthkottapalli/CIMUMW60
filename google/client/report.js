@@ -485,6 +485,7 @@
     if (evaluation) {
         const params = new URLSearchParams(location.search);
         requestedCategory = /^[SRE]\d{2}$/.test(params.get("category") || "") ? params.get("category") : null;
+        if(isSecureContext && navigator.serviceWorker)navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"}).catch(()=>{});
     } else if (google.script.url?.getLocation) {
         google.script.url.getLocation(location => {
             const params = location.parameter || {};
