@@ -35,7 +35,8 @@ export function validateRelease(value){
         ids.add(a.id);
         if(a.scope==="context")ensure(["road","footpath","poi","tree","landuse","water"].includes(a.layer));
         geometry(a.geometry,a.layer);
-        exact(a.source,"id kind licence observed_on accuracy_m");
+        exact(a.source,"id kind licence observed_on accuracy_m attribution reference");
+        ensure(safeText(a.source.attribution)&&safeText(a.source.reference));
         ensure(typeof a.source.id==="string"&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(a.source.id)&&["official","osm","survey"].includes(a.source.kind)&&LICENSES.has(a.source.licence)&&date(a.source.observed_on)&&(a.source.accuracy_m===null||number(a.source.accuracy_m,0,1000)));
         ensure(a.attributes&&typeof a.attributes==="object"&&!Array.isArray(a.attributes));
         for(const [k,v] of Object.entries(a.attributes)){

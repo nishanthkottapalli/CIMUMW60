@@ -162,6 +162,7 @@
                     <p class="muted" id="source-status">Map data is being prepared.</p>
                     <div class="geo-stats" id="geo-stats"></div>
                     <p class="muted" id="source-date">No geographic snapshot loaded.</p>
+                    <p id="reviewed-geography">No independently reviewed geographic release loaded.</p>
                     <p>Bright geometry is within the approximate Ward 60 boundary; muted roads and places outside are orientation context only. Mapped trees are not a census.</p>
                     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap · ODbL licence</a>
                     <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 electoral boundary source</a>
@@ -169,7 +170,7 @@
                 <section class="info-card">
                     <h2>Published civic information</h2>
                     <p class="large-value" id="publication-data-state">Not published</p>
-                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published.</p>
+                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published. Map hotspots are generalised 80-metre cells with at least three distinct open cases. Filters never disaggregate these cells.</p>
                     <p>For supervised evaluation, download the report package and transfer it privately to an authorised coordinator. The private local application is reserved for the internal team.</p>
                 </section>
                 <section class="info-card">
@@ -180,7 +181,7 @@
                 <section class="info-card">
                     <h2>Boundary &amp; accuracy</h2>
                     <p>The 3 October 2025 electoral polygon is a community-digitised approximation, not a surveyed legal boundary. Map data may be incomplete. Building heights are mapped values or estimates.</p>
-                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey.</p>
+                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey. Boundary activation requires official reconciliation, source rights and coordinated validator updates.</p>
                     <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Application source &amp; documentation</a>
                 </section>
             </div>
@@ -193,14 +194,14 @@
         </div>
         <p id="intake-status" role="status">Use your private evaluation reference with the authorised coordinator.</p>
         
-        <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer">Open reporting form</a>
+        <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer" hidden>Open tracking form</a>
         <p class="help">No identifying information. Not for emergencies.</p>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.5.8 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.6.1 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

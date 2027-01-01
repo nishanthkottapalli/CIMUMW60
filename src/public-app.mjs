@@ -131,7 +131,7 @@ function selectPoint(point, feature) {
     if (feature) {
         const layer = LAYERS.find(item => item.id === feature.properties.layer);
         if (layer) detail.append(node("p", layer.label));
-        if(feature.properties.reviewed){const source=feature.properties.source;detail.append(node("p","Human-reviewed · "+source.kind+" · "+source.observed_on+" · "+source.licence+(source.accuracy_m===null?"":" · "+source.accuracy_m+" m accuracy")));}
+        if(feature.properties.reviewed){const source=feature.properties.source;detail.append(node("p","Human-reviewed · "+source.kind+" · "+source.observed_on+(source.accuracy_m===null?"":" · "+source.accuracy_m+" m accuracy")),node("p",source.attribution+" · "+source.reference+" · "+source.licence));}
         if (feature.properties.layer === "tree" && feature.geometry.type === "Point") {
             const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
         }
