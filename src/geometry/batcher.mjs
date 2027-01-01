@@ -4,7 +4,7 @@ import {buildingMeshes} from "./buildings.mjs";
 import {surfaceGeometry} from "./terrain.mjs";
 import {treeInstances} from "./vegetation.mjs";
 import {roadSpec} from "./road-spec.mjs";
-import {marketRoadProfiles} from "./road-corridor.mjs";
+import {roadNetworkProfiles} from "./road-corridor.mjs";
 import {depthStyle,roadMaterial} from "../scene/depth-policy.mjs";
 import {coverMaterial} from "./surface-stack.mjs";
 import {materialKey,splitMaterial} from "../materials/surface-classes.mjs";
@@ -13,7 +13,7 @@ import {materialKey,splitMaterial} from "../materials/surface-classes.mjs";
 export function makeBatches(T, world, materialFor, groupFor, context=false, terrain) {
     const chunks = new Map();
     const project = world.projection.toWorld;
-    const roadProfiles=world.roadProfiles??marketRoadProfiles(world.vectors.features,project);
+    const roadProfiles=world.roadProfiles??roadNetworkProfiles(world.vectors.features,project);
 
     function add(geometry, layer, feature, material=layer) {
         if (!geometry) return;

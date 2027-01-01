@@ -4,7 +4,7 @@
  */
 const WALL={brick:"brick",stone:"stone",glass:"glass",metal:"metal-wall",wood:"wood",plaster:"render",concrete:"render",cement:"render"};
 const ROOF={tile:"roof-tile",tiles:"roof-tile",metal:"roof-metal",slate:"roof-tile",asphalt:"roof-membrane",tar:"roof-membrane",gravel:"gravel",concrete:"roof-concrete"};
-const ROAD={asphalt:"asphalt",concrete:"road-concrete","concrete:lanes":"road-concrete","concrete:plates":"road-concrete",paving_stones:"pavers",sett:"pavers",cobblestone:"pavers",unhewn_cobblestone:"pavers",gravel:"gravel",fine_gravel:"gravel",compacted:"gravel",ground:"gravel",dirt:"gravel",earth:"gravel",sand:"gravel",unpaved:"gravel"};
+const ROAD={asphalt:"asphalt",chipseal:"asphalt",paving_stones: "pavers",concrete:"road-concrete","concrete:lanes":"road-concrete","concrete:plates":"road-concrete",sett:"pavers",cobblestone:"pavers",unhewn_cobblestone:"pavers",gravel:"gravel",fine_gravel:"gravel",compacted:"gravel",ground:"gravel",dirt:"gravel",earth:"gravel",sand:"gravel",unpaved:"gravel"};
 const own=(object,key)=>Object.hasOwn(object,key)?object[key]:null;
 export function buildingSurfaceClasses(tags={},base="building-wall"){
     const wall=own(WALL,String(tags["building:material"]||"").toLowerCase());

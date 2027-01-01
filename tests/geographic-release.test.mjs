@@ -55,3 +55,11 @@ test("reviewed architectural attributes are scoped to buildings",()=>{
     assert.throws(()=>validateRelease({...release,assets:[{...asset,attributes:{"roof:shape":"gabled"}}]}));
     assert.throws(()=>validateRelease({...release,assets:[{...building,attributes:{"roof:direction":361}}]}));
 });
+
+test("reviewed road polygons and carriageway width share a bounded road-only contract",()=>{
+    const road={...asset,id:"W60-R-AREA",layer:"road",geometry:{type:"Polygon",coordinates:[[[72.824,19.14],[72.825,19.14],[72.825,19.141],[72.824,19.14]]]},attributes:{highway:"secondary",surface:"concrete","width:carriageway":8,access:"destination",motor_vehicle:"yes",ref:"Fixture"}};
+    assert.equal(validateRelease({...release,assets:[road]}).assets[0],road);
+    assert.throws(()=>validateRelease({...release,assets:[{...road,attributes:{"width:carriageway":80}}]}));
+    assert.throws(()=>validateRelease({...release,assets:[{...asset,attributes:{"width:carriageway":8}}]}));
+    assert.throws(()=>validateRelease({...release,assets:[{...road,attributes:{estimated_width_m:8}}]}));
+});
