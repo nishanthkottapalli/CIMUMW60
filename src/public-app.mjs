@@ -4,6 +4,7 @@
  */
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
+import {loadMumbaiContext,attachMumbaiContext} from "./mumbai-context.mjs";
 import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName, featureSearchText, treeDimensions } from "./map-style.mjs";
@@ -204,7 +205,7 @@ async function renderMap(preserveView = false) {
     state.map.setSelection(state.selection);
     renderHotspotPins();
     $("engine").textContent = state.map.label;
-    $("tile-credit").hidden = !state.world?.vectors.tileDerived;
+    $("tile-credit").hidden = !(state.world?.vectors.tileDerived||(state.world?.contextExtended&&state.world.regionalContext?.tileDerived));
     updateControls();
 }
 
@@ -214,6 +215,7 @@ function describeMap() {
             ? "Ward 60 · approximate 2025 electoral boundary · OSM vectors"
             : "Ward 60 area · real OSM vectors · electoral outline unavailable";
         status(state.world.ward ? "Map ready" : "Map ready · outline unavailable");
+        $("geo-label").textContent+=state.world.contextExtended?" · Mumbai context":" · local context only";
     } else if (state.world?.ward) {
         $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
         status("Vector data unavailable — retry");
@@ -237,10 +239,10 @@ async function loadMap() {
         status("Loading real roads and buildings", true);
 
         // Load both sources concurrently but never render an unclipped extract.
-        const [boundary,snapshot,release]=await Promise.all([
+        const [boundary,snapshot,release,region]=await Promise.all([
             state.boundary ? Promise.resolve(state.boundary) : loadPublishedBoundary({offlineOnly}).catch(()=>null),
             loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;}),
-            readRelease().catch(()=>null)
+            readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null)
         ]);
         state.boundary=boundary;
         state.snapshot=snapshot;
@@ -250,7 +252,7 @@ async function loadMap() {
         if(boundary){
             try{
                 const raw=snapshot?snapshotWorld(snapshot,boundary):buildWorld(await loadPublishedVectors(boundary,{offlineOnly}));
-                state.world=await wardDisplayWorld(mergeApprovedGeography(raw,release));
+                state.world=await wardDisplayWorld(attachMumbaiContext(mergeApprovedGeography(raw,release),region));
             }catch(error){console.warn("Ward display:",error.message);if(release?.state==="published")state.world=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));}
         }
         if(state.selection&&!insideDisplayWard(state.world,state.selection))clearSelection();
@@ -432,7 +434,8 @@ function renderData() {
         ["Building features", features.filter(item => item.properties.layer === "building").length],
         ["Mapped tree points", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type==="Point").length],
         ["Mapped tree rows", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type!=="Point").length],
-        ["Context features", state.world?.contextFeatures?.length||0]
+        ["Context features", state.world?.contextFeatures?.length||0],
+        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0]
     ]) {
         const stat = node("div", undefined, "geo-stat");
         stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
@@ -440,7 +443,8 @@ function renderData() {
     }
     $("source-date").textContent = (state.world?.ward ? "Electoral vintage: " + VINTAGE : "Electoral outline unavailable") +
         (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable")+
-        (state.snapshot?.manifest.reused?" · reused snapshot":"")+". Mapped trees are not a complete inventory.";
+        (state.snapshot?.manifest.reused?" · reused snapshot":"")+". Mapped trees are not a complete inventory."+
+        (state.world.contextExtended?" Regional context: "+state.world.regionalContext.source+" · "+state.world.regionalContext.preparedAt+(state.world.regionalContext.reused?" · reused":""):" Regional context unavailable; local data only.");
 }
 
 function bind() {

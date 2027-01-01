@@ -1,6 +1,7 @@
 /** Shared-engine report location picker. No raw report data is uploaded here. */
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
+import {loadMumbaiContext,attachMumbaiContext} from "./mumbai-context.mjs";
 import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, snapshotWorld, boundaryWorld } from "./public-geography.mjs";
 import { extractWard, points, bounds } from "./geography.mjs";
@@ -62,7 +63,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         $("report-map-navigation").hidden=!renderer;
         $("report-map-indicators").hidden=!renderer;
         $("report-attribution").hidden=mode!=="3d"||!renderer;
-        $("report-tile-credit").hidden=!world?.vectors.tileDerived;
+        $("report-tile-credit").hidden=!(world?.vectors.tileDerived||(world?.contextExtended&&world.regionalContext?.tileDerived));
         $("report-map-fallback").textContent=reason;
         $("report-map-fallback").hidden=!reason;
         element.dataset.mode=mode||"";
@@ -138,12 +139,12 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         const previous=renderer?.getView();
         try {
             const offlineOnly=!navigator.onLine;
-            const [boundary,snapshot,release]=await Promise.all([
+            const [boundary,snapshot,release,region]=await Promise.all([
                 loadPublishedBoundary({offlineOnly}).catch(()=>null),
-                loadPublishedSnapshot({offlineOnly}).catch(()=>null),readRelease().catch(()=>null)
+                loadPublishedSnapshot({offlineOnly}).catch(()=>null),readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null)
             ]);
             let parsed=null;
-            if(snapshot&&boundary){try{parsed=await wardDisplayWorld(mergeApprovedGeography(snapshotWorld(snapshot,boundary),release));}catch{}}
+            if(snapshot&&boundary){try{parsed=await wardDisplayWorld(attachMumbaiContext(mergeApprovedGeography(snapshotWorld(snapshot,boundary),release),region));}catch{}}
             if(!parsed&&boundary)parsed=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));
             world=reportGeometry(parsed);
             names=catalogue(world);
@@ -152,7 +153,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
             element.dataset.treeCount=String(world?.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length||0);
             element.dataset.contextCount=String(world?.contextFeatures?.length||0);
             onBoundary(boundary?extractWard(boundary):null);
-            if(world&&!world.boundaryOnly&&boundary)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline."+(world.vectors.features.some(f=>f.properties.layer==="tree"&&f.geometry.type==="Point")?"":" Tree inventory incomplete.");
+            if(world&&!world.boundaryOnly&&boundary)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline."+(world.contextExtended?" Mumbai context.":" Local context only.")+(world.vectors.features.some(f=>f.properties.layer==="tree"&&f.geometry.type==="Point")?"":" Tree inventory incomplete.");
             else if(world&&!world.boundaryOnly)$("map-status").textContent="Verified OSM vectors · ward outline unavailable; membership cannot be confirmed.";
             else if(boundary)$("map-status").textContent="Approximate October 2025 ward outline · street vectors unavailable. Use GPS or known coordinates, or retry the map.";
             else $("map-status").textContent="Ward outline unavailable. Map hidden until verified."

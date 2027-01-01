@@ -62,7 +62,8 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
         const box = raw.boundingBox;
         const x = (box.min.x + box.max.x) / 2;
         const z = (box.min.z + box.max.z) / 2;
-        const key = layer + ":" + material + ":" + Math.floor(x / 180) + ":" + Math.floor(z / 180);
+        const cell=context?500:180;
+        const key = layer + ":" + material + ":" + Math.floor(x / cell) + ":" + Math.floor(z / cell);
         if (!chunks.has(key)) chunks.set(key, { layer, material, entries: [] });
         chunks.get(key).entries.push({ geometry: raw, feature });
     }
@@ -79,7 +80,7 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
                     depth: height(feature.properties.tags).value, bevelEnabled: false
                 }) : new T.ShapeGeometry(shape);
             mesh.rotateX(-Math.PI / 2);
-            if (layer !== "building") mesh.translate(0,context?-.18:.03,0);
+            if (layer !== "building") mesh.translate(0,context?(layer==="water"?-.17:-.22):.03,0);
             add(mesh, layer, feature,material);
         }
 
@@ -123,7 +124,7 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
             positions.set(position.array, cursor * 3);
             normals.set(geometry.getAttribute("normal").array, cursor * 3);
             cursor += position.count;
-            faces.push({ end: cursor / 3, feature: entry.feature });
+            if(!context)faces.push({ end: cursor / 3, feature: entry.feature });
             geometry.dispose();
         }
         const merged = new T.BufferGeometry();
@@ -208,10 +209,18 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         scene.add(floor);floors.push(floor);
     }
     const features=makeBatches(T,world,materialFor,groupFor);
-    const contextColours={road:"#738791",footpath:"#50646e",water:"#344f63",landuse:"#374f44",vegetation:"#42634d",tree:"#456d53","tree-trunk":"#514d40",poi:"#83949e",barrier:"#52636b"};
+    // The exterior is a continuous cartographic surface, not a claim of
+    // surveyed land or terrain elevation. Water polygons overlay this base.
+    for(const polygon of parts(world.contextGround||{})){
+        const floor=new T.Mesh(new T.ShapeGeometry(shapeFor(T,polygon,projection.toWorld)),materialFor("#63727c"));
+        floor.rotation.x=-Math.PI/2;floor.position.y=-.27;groupFor("context").add(floor);
+    }
+    const contextColours={building:"#99a5ad",road:"#b0bec4",footpath:"#81949c",water:"#476a82",landuse:"#788780",vegetation:"#527760",tree:"#4c805c","tree-trunk":"#655440",poi:"#9baeb6",barrier:"#89969d"};
     if(world.contextFeatures?.length)makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
         key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true);
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
+    element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
+    element.dataset.regionalContext=world.contextExtended?"extended":"local";
     element.dataset.treeCount=String(world.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length);
     const labels=createMapLabels(element,world);
     // Static transparent holographic wall, without an additional animation loop.
@@ -276,6 +285,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function maximumSpan() {
         const size = viewport();
+        if(world.contextBounds){const [w,s,e,n]=world.contextBounds,a=projection.toWorld([w,n]),b=projection.toWorld([e,s]);return Math.max(fitWardCamera(wardVertices,size.width,size.height,{bearing:heading,elevation}).span,fitSpan(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),size.width,size.height,heading,elevation));}
         return Math.max(12000, fitSpan(extentWidth, extentDepth, size.width, size.height) * 2);
     }
 
