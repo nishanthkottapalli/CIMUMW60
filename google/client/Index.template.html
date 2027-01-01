@@ -9,6 +9,7 @@
     <style>/* CLIENT_CSS */</style>
 </head>
 <body>
+    <!-- CIVIC_ICONS -->
     <header>
         <a class="brand" href="https://nishanthkottapalli.github.io/CIMUMW60/">CIMUMW60</a>
         <span>Mumbai · Ward 60</span>
@@ -32,15 +33,19 @@
                 </section>
                 <section class="step snap-step">
                     <h2><span>1.</span> Snap</h2>
-                    <div id="photo-placeholder" class="photo-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 15h9l4-6h8l4 6h9v25H7z"/><circle cx="24" cy="27" r="8"/></svg></div>
+                    <div id="photo-placeholder" class="photo-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" focusable="false"><use href="#PHOTO"/></svg></div>
                     <p class="help" id="photo-policy">Pick an issue to enable optional evidence. Do not photograph people, number plates or private details.</p>
                     <div id="photo-controls">
                         <div class="photo-actions">
-                            <label class="file-action">Take photo
-                                <input type="file" id="camera-photo" accept="image/*" capture="environment">
+                            <label class="file-action" data-photo-action="camera">
+                                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#CAMERA"/></svg>
+                                <span><strong>Take photo</strong><small>Open camera</small></span>
+                                <input type="file" id="camera-photo" aria-label="Take photo with camera" accept="image/*" capture="environment">
                             </label>
-                            <label class="file-action">Choose photo
-                                <input type="file" id="photo" accept="image/png,image/jpeg,image/webp">
+                            <label class="file-action" data-photo-action="upload">
+                                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#UPLOAD"/></svg>
+                                <span><strong>Upload photo</strong><small>Choose from device</small></span>
+                                <input type="file" id="photo" aria-label="Choose an existing photo from your device" accept="image/png,image/jpeg,image/webp">
                             </label>
                         </div>
                         <div id="image-editor" hidden>
@@ -76,7 +81,28 @@
                     </div>
                     <label>Find a mapped street or place <input id="place-search" type="search" autocomplete="off" maxlength="120" disabled placeholder="Loading mapped names…"></label>
                     <div id="place-results" aria-live="polite"></div>
-                    <div id="map" aria-label="Select an issue location on the map"></div>
+                    <div id="report-map-mode" class="report-map-mode" role="group" aria-label="Map viewing mode">
+                        <button id="report-mode3d" type="button" aria-pressed="false" disabled>3D</button>
+                        <button id="report-mode2d" type="button" aria-pressed="false" disabled>2D</button>
+                        <span id="report-engine" role="status">Opening map…</span>
+                    </div>
+                    <div class="report-map-frame">
+                        <div id="map" aria-label="Select an issue location on the map"></div>
+                        <div id="report-map-navigation" class="report-map-navigation" role="group" aria-label="Map controls" hidden>
+                            <button id="map-zoom-in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+                            <button id="map-zoom-out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+                            <button id="map-rotate-left" type="button" title="Rotate left" aria-label="Rotate left">↶</button>
+                            <button id="map-rotate-right" type="button" title="Rotate right" aria-label="Rotate right">↷</button>
+                            <button id="map-north" type="button" title="Reset north" aria-label="Reset north">N</button>
+                            <button id="map-tilt" type="button" title="Change tilt" aria-label="Change tilt">65°</button>
+                        </div>
+                        <div id="report-map-indicators" class="report-map-indicators" hidden>
+                            <span id="map-bearing">N ↑</span><span id="map-scale"></span>
+                        </div>
+                        <div id="report-attribution" class="report-attribution" hidden>Approximate electoral geography · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a><span id="report-tile-credit" hidden> · OpenFreeMap / OpenMapTiles</span></div>
+                    </div>
+                    <p id="report-map-fallback" class="help" role="status" hidden></p>
+                    <p id="map-gesture" class="help">Tap to select a location. Drag to pan; pinch or scroll to zoom.</p>
                     <p id="pin-status" class="pin-status" role="status">Tap the map or enter the issue coordinates.</p>
                     <p id="map-status" class="help">Loading available ward geography…</p>
                     <p class="help">Map uses available geographic vectors, not live raster tiles. GPS is optional and requested only when you press the location button.</p>
@@ -111,7 +137,7 @@
             <p id="lookup-result" role="status"></p>
         </section>
     </main>
-    <footer>CIMUMW60 · Public reporting · v0.5.4</footer>
+    <footer>CIMUMW60 · Public reporting · v0.5.5</footer>
     <script>/* LEAFLET_JS */</script>
     <script>/* SHARED_EDITOR_JS */</script>
     <script>/* REPORT_CLIENT_JS */</script>

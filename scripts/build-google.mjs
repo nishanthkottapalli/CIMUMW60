@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { TAXONOMY } from "../src/taxonomy.mjs";
+import { CATEGORY_HELP } from "../src/category-guide.mjs";
 
 const out = "build/google";
 const contract = JSON.parse(await fs.readFile("google/contract.json","utf8"));
@@ -20,10 +21,11 @@ const leaflet=await read("node_modules/leaflet/dist/leaflet.js");
 const editor=(await read("src/image-editor.mjs")).replace(/^import .*;\s*$/gm,"").replace(/^export /gm,"");
 const helper="function requireThat(condition,message){if(!condition)throw Error(message);}\n";
 const names=Object.fromEntries(TAXONOMY.map(item=>[item.id,item.name]));
-const reportClient=await read("google/client/report.js");
+const sprite = (await read("assets/category-icons.svg")).replace("<svg ","<svg width=\"0\" height=\"0\" style=\"position:absolute;overflow:hidden\" ");
+const reportClient="const CATEGORY_HELP = "+JSON.stringify(CATEGORY_HELP)+";\n"+await read("google/client/report.js");
 const boardClient=await read("google/client/board.js");
 let index=await read("google/client/Index.template.html");
-index=index.replace("/* LEAFLET_CSS */",()=>leafletCSS).replace("/* CLIENT_CSS */",()=>css)
+index=index.replace("<!-- CIVIC_ICONS -->",()=>sprite).replace("/* LEAFLET_CSS */",()=>leafletCSS).replace("/* CLIENT_CSS */",()=>css)
     .replace("/* LEAFLET_JS */",()=>escapeScript(leaflet)).replace("/* SHARED_EDITOR_JS */",()=>escapeScript(helper+editor))
     .replace("/* REPORT_CLIENT_JS */",()=>escapeScript(reportClient));
 const board=(await read("google/client/Board.template.html")).replace("/* CLIENT_CSS */",()=>css)

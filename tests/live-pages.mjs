@@ -62,6 +62,7 @@ try {
     await page.locator('[data-page="civic"]').click();
     assert.match(await page.locator("#page-civic").textContent(), /Raise your voice/);
     assert.equal(await page.locator(".category-item").count(), 21);
+    await page.waitForFunction(()=>[...document.querySelectorAll(".category-item svg use")].every(node=>node.getBBox().width>0));
     await page.locator('[data-page="board"]').click();
     assert.match(await page.locator("#page-board").textContent(), /Live board/);
     assert.equal(await page.locator("#photos, #demo-map, #new-report").count(), 0);
@@ -76,6 +77,11 @@ try {
     await page.waitForFunction(()=>Number(document.querySelector("#map")?.dataset.vectorCount)>20 &&
         document.querySelector("#retry-map")?.disabled===false,{}, {timeout:90000});
     assert.match(await page.locator("#map-status").textContent(),/Verified OSM/);
+    assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
+    assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
+    assert.equal(await page.locator(".category-buttons button svg use").count(),21);
+    assert.equal(await page.locator('[data-photo-action="camera"] use').getAttribute("href"),"#CAMERA");
+    assert.equal(await page.locator('[data-photo-action="upload"] use').getAttribute("href"),"#UPLOAD");
     assert.equal(await page.locator("#map img.leaflet-marker-icon,#map img.leaflet-tile").count(),0);
     assert.equal(await page.locator("#tiles").count(),0);
     assert.equal(rasterRequests,0);
@@ -86,9 +92,14 @@ try {
         await page.locator("#map").click({position:{x:150,y:160}});
         assert.notEqual(await page.locator("#lat").inputValue(),"");
         await page.locator("#fit").click();
+        const lat=await page.locator("#lat").inputValue(),lon=await page.locator("#lon").inputValue();
+        await page.locator("#report-mode2d").click();
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.mode==="2d"&&!document.querySelector("#retry-map").disabled);
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
     }
     assert.deepEqual(errors, []);
-    console.log("Live Pages revision, real 3D geometry, vector-only reporting map and publication verified; zero raster/marker asset requests.");
+    console.log("Live Pages revision, 3D-first main and report maps, civic pictograms and coordinate-preserving 2D switch verified; zero raster/marker asset requests.");
     await context.close();
 } finally {
     await browser?.close();

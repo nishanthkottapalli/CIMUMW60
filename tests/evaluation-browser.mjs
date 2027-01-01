@@ -42,12 +42,28 @@ try{
     await page.locator("#lat").fill("19.141");
     await page.locator("#lon").fill("72.825");
     await page.locator('[data-field="Road segment"]').fill("Test road");
+    assert.equal(await page.locator(".category-buttons button svg use").count(),21);
+    const pictograms=await page.locator(".category-buttons button svg use").evaluateAll(nodes=>nodes.map(n=>({href:n.getAttribute("href"),width:n.getBBox().width,height:n.getBBox().height})));
+    assert.equal(new Set(pictograms.map(x=>x.href)).size,21);
+    assert.ok(pictograms.every(x=>x.width>0&&x.height>0),"All category pictograms must visibly render");
+    assert.equal(await page.locator('[data-photo-action="camera"] use').getAttribute("href"),"#CAMERA");
+    assert.equal(await page.locator('[data-photo-action="upload"] use').getAttribute("href"),"#UPLOAD");
+    assert.equal(await page.locator("#camera-photo").getAttribute("capture"),"environment");
+    assert.equal(await page.locator("#photo").getAttribute("capture"),null);
     const image=await page.evaluate(()=>{
         const canvas=document.createElement("canvas");canvas.width=80;canvas.height=64;
         const ctx=canvas.getContext("2d");ctx.fillStyle="#456";ctx.fillRect(0,0,80,64);
         return canvas.toDataURL("image/png").split(",")[1];
     });
-    await page.locator("#photo").setInputFiles({name:"test.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
+    const sample={name:"test.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")};
+    for(const [action,id] of [["camera","camera-photo"],["upload","photo"]]){
+        const chooserEvent=page.waitForEvent("filechooser");
+        await page.locator('[data-photo-action="'+action+'"]').click();
+        const chooser=await chooserEvent;
+        assert.equal(await chooser.element().getAttribute("id"),id);
+        await chooser.setFiles(sample);
+        await page.locator("#image-editor").waitFor({state:"visible"});
+    }
     await page.locator("#image-editor").waitFor({state:"visible"});
     await page.locator("#preview").click();
     await page.locator("#final-preview").waitFor({state:"visible"});
@@ -82,7 +98,7 @@ try{
     assert.equal(rasterRequests,0);
     assert.equal(markerRequests,0);
     await context.close();
-    console.log("Static mobile reporting export, consent, exact PNG and populated board/hotspot fixture verified.");
+    console.log("Static mobile report: 21 rendered pictograms, distinct camera/upload chooser actions, consented exact PNG export and board fixture verified.");
 }finally{
     await browser?.close();
     await new Promise(resolve=>server.close(resolve));
