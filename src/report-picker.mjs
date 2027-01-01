@@ -3,6 +3,7 @@ import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, snapshotWorld, boundaryWorld } from "./public-geography.mjs";
 import { extractWard, points, bounds } from "./geography.mjs";
+import { featureSearchText } from "./map-style.mjs";
 import { fitSpan } from "./map-camera.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 
@@ -16,24 +17,26 @@ export function reportGeometry(world) {
         const kind=f.geometry.type, layer=f.properties.layer;
         return (["road","footpath"].includes(layer)&&LINE.has(kind)) ||
             (["building","landuse"].includes(layer)&&POLYGON.has(kind)) ||
-            (layer==="water"&&(LINE.has(kind)||POLYGON.has(kind)));
+            (layer==="water"&&(LINE.has(kind)||POLYGON.has(kind))) ||
+            (layer==="tree"&&(kind==="Point"||LINE.has(kind))) ||
+            (layer==="poi"&&!!(f.properties.tags?.name||f.properties.tags?.["name:en"]));
     });
     return {...world,vectors:{...world.vectors,features},boundaryOnly:features.length===0};
 }
 
 function catalogue(world) {
     const names=new Map();
-    for(const feature of world?.vectors.features||[]){
-        if(!["road","footpath","building","landuse"].includes(feature.properties.layer))continue;
-        const name=(feature.properties.tags?.name||feature.properties.tags?.["name:en"]||"").trim();
+    for(const feature of [...(world?.vectors.features||[]),...(world?.contextFeatures||[])]){
+        if(!["road","footpath","building","landuse","poi"].includes(feature.properties.layer))continue;
+        const name=(feature.properties.tags?.["name:en"]||feature.properties.tags?.name||"").trim();
         if(!name)continue;
         const extent=bounds(points(feature.geometry)),key=name.toLocaleLowerCase();
         if(!extent.every(Number.isFinite))continue;
         if(names.has(key)){
-            const item=names.get(key);
+            const item=names.get(key);item.contextOnly=item.contextOnly&&!!feature.properties.context;item.search+=" "+featureSearchText(feature);
             item.extent=[Math.min(item.extent[0],extent[0]),Math.min(item.extent[1],extent[1]),
                 Math.max(item.extent[2],extent[2]),Math.max(item.extent[3],extent[3])];
-        }else names.set(key,{name,extent});
+        }else names.set(key,{name,extent,contextOnly:!!feature.properties.context,search:featureSearchText(feature)});
     }
     return [...names.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
@@ -145,8 +148,10 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
             names=catalogue(world);
             element.dataset.vectorCount=String(world?.vectors.features.length||0);
             element.dataset.pointCount=String(parsed?.vectors.features.filter(f=>f.geometry.type==="Point").length||0);
+            element.dataset.treeCount=String(world?.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length||0);
+            element.dataset.contextCount=String(world?.contextFeatures?.length||0);
             onBoundary(boundary?extractWard(boundary):null);
-            if(world&&!world.boundaryOnly&&boundary)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline.";
+            if(world&&!world.boundaryOnly&&boundary)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline."+(world.vectors.features.some(f=>f.properties.layer==="tree"&&f.geometry.type==="Point")?"":" Tree inventory incomplete.");
             else if(world&&!world.boundaryOnly)$("map-status").textContent="Verified OSM vectors · ward outline unavailable; membership cannot be confirmed.";
             else if(boundary)$("map-status").textContent="Approximate October 2025 ward outline · street vectors unavailable. Use GPS or known coordinates, or retry the map.";
             else $("map-status").textContent="Ward outline unavailable. Map hidden until verified."
@@ -179,9 +184,9 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         const query=$("place-search").value.trim().toLocaleLowerCase(),list=$("place-results");
         list.replaceChildren();
         if(query.length<2)return;
-        for(const item of names.filter(x=>x.name.toLocaleLowerCase().includes(query)).slice(0,8)){
+        for(const item of names.filter(x=>x.search.includes(query)).slice(0,8)){
             const button=document.createElement("button");
-            button.type="button";button.className="secondary place-result";button.textContent=item.name;
+            button.type="button";button.className="secondary place-result";button.textContent=item.name+(item.contextOnly?" · outside ward":"");
             button.onclick=()=>{
                 const [w,s,e,n]=item.extent,view=renderer?.getView();
                 if(!view||!world)return;

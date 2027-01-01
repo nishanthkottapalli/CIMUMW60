@@ -102,16 +102,16 @@ export function buffered(ward, m = 80) {
 }
 export function query(b) {
     const box = [b[1], b[0], b[3], b[2]].join(",");
-    return "[out:json][timeout:90];(" + ["highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier", "amenity", "shop"].map(t => 'nwr["' + t + '"](' + box + ');').join("") + ");(._;>;);out body;";
+    return "[out:json][timeout:90];(" + ["highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier", "amenity", "shop", "tourism", "public_transport", "railway", "historic", "place"].map(t => 'nwr["' + t + '"](' + box + ');').join("") + ");(._;>;);out body;";
 }
 function layers(t) {
     if (t.building && t.building !== "no" || t["building:part"]) return "building";
     if (t.highway) return ["footway", "path", "pedestrian", "steps", "cycleway"].includes(t.highway) ? "footpath": "road";
-    if (t.natural === "water" || t.waterway === "riverbank") return "water";
-    if (t.natural === "tree") return "tree";
+    if (t.natural === "water" || t.waterway) return "water";
+    if (["tree","tree_row"].includes(t.natural)) return "tree";
     if (t.barrier) return "barrier";
-    if (t.landuse || t.leisure || t.natural === "wood") return "landuse";
-    if (t.amenity || t.shop) return "poi";
+    if (t.landuse || t.leisure || ["wood","scrub","grassland","wetland","heath"].includes(t.natural)) return "landuse";
+    if (t.amenity || t.shop || t.tourism || t.historic || t.public_transport || t.railway === "station" || t.railway === "halt" || t.place) return "poi";
     return null;
 }
 function joined(parts) {
@@ -144,7 +144,7 @@ export function parseDisplayVectors(raw, ward) {
             feature?.type === "Feature" &&
             typeof feature.id === "string" && feature.id.startsWith("tile/") &&
             !ids.has(feature.id) &&
-            ["building", "road", "footpath", "water", "landuse"].includes(feature.properties?.layer) &&
+            ["building", "road", "footpath", "water", "landuse", "tree", "poi"].includes(feature.properties?.layer) &&
             feature.properties?.tile_derived === true &&
             feature.properties.tags &&
             Object.values(feature.properties.tags).every(value => typeof value === "string"),
@@ -200,6 +200,8 @@ export function parseOSM(raw, ward) {
         if (!layer) return;
         const b = bounds(points(g));
         if (b[0] > box[2] || b[2] < box[0] || b[1] > box[3] || b[3] < box[1]) return;
+        // Ignore tagged road/building nodes: these are not actual centrelines or footprints.
+        if(g.type==="Point"&&["road","footpath","building"].includes(layer))return;
         features.push({
             type: "Feature",
             id: e.type + "/" + e.id,
@@ -383,5 +385,5 @@ export function height(t) {
 }
 export function width(t) {
     const w = Number(t.width), n = Number(t.lanes);
-    return w > 0 && w < 60 ? w: n > 0 && n < 20 ? n * 3: layers(t) === "footpath" ? 1.8: 5.5;
+    return w > 0 && w < 60 ? w: n > 0 && n < 20 ? n * 3: layers(t) === "footpath" ? 1.8: ({motorway:12,trunk:11,primary:10,secondary:8,tertiary:7,residential:5.5,service:3.5,living_street:4,track:3}[t.highway]||5.5);
 }

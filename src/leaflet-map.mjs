@@ -1,4 +1,5 @@
-import { COLOURS, defaultLayers, markerColour, featureName } from "./map-style.mjs";
+import { COLOURS, defaultLayers, markerColour, featureName, createMapLabels, isVegetation, treeDimensions } from "./map-style.mjs";
+import { width } from "./geography.mjs";
 import { clamp, leafletResolution, leafletZoom } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 
@@ -24,12 +25,13 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         trackResize: false
     });
 
-    let disposed = false;
+    let disposed = false,labels=null;
     let needsInitialFit = false;
     const layers = defaultLayers();
     const groups = new Map();
     map.createPane("ward-ground");map.getPane("ward-ground").style.zIndex="205";
     map.createPane("ward-outline");map.getPane("ward-outline").style.zIndex="410";
+    map.createPane("ward-context");map.getPane("ward-context").style.zIndex="215";
     if(world?.ward)L.geoJSON(world.ward,{pane:"ward-ground",interactive:false,style:{stroke:false,fillColor:"#dededf",fillOpacity:1}}).addTo(map);
     const selectionGroup = L.layerGroup().addTo(map);
     const issueGroup = L.layerGroup().addTo(map);
@@ -46,7 +48,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     }
 
     function notify() {
-        if (!disposed) options.onViewChange?.(getView());
+        if(!disposed){const view=getView();labels?.update(point=>{const p=map.latLngToContainerPoint(toLatLng(point));return [p.x,p.y];},view.metresPerPixel,layers);options.onViewChange?.(view);}
     }
 
     function fit() {
@@ -86,28 +88,42 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         return groups.get(id);
     }
 
+    const contextColours={road:"#738791",footpath:"#50646e",water:"#344f63",landuse:"#42634d",tree:"#456d53",poi:"#83949e"};
+    for(const f of world?.contextFeatures||[]){
+        const layer=f.properties.layer,colour=contextColours[layer]||"#637782",tags=f.properties.tags||{};
+        if(tags.kind==="road_label")continue;
+        L.geoJSON(f,{pane:"ward-context",interactive:false,style:{color:colour,weight:layer==="road"?3:layer==="tree"?2:1,fillColor:colour,fillOpacity:.5},
+            pointToLayer:(_,point)=>L.circleMarker(point,{radius:layer==="tree"?3:2,color:colour,fillColor:colour,fillOpacity:.65,weight:1,interactive:false})}).addTo(group("context"));
+    }
+    element.dataset.contextCount=String(world?.contextFeatures?.length||0);
+    element.dataset.treeCount=String(world?.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length||0);
     for (const feature of world?.vectors.features || []) {
         const layer = feature.properties.layer;
-        const colour = COLOURS[layer] || "#8a999b";
-        if(options.reportPicker&&layer==="road")L.geoJSON(feature,{pane:"picker-roadCasing",interactive:false,style:{color:"#a6a7a9",weight:5,opacity:1}}).addTo(group(layer));
+        const tags=feature.properties.tags||{};
+        if(tags.kind==="road_label"||feature.geometry.type==="Point"&&["road","footpath","building"].includes(layer))continue;
+        const colour=layer==="landuse"&&isVegetation(feature)?COLOURS.vegetation:COLOURS[layer]||"#8a999b";
+        const roadWeight=Math.max(2,Math.min(8,width(tags)*.5));
+        if(options.reportPicker&&layer==="road")L.geoJSON(feature,{pane:"picker-roadCasing",interactive:false,style:{color:"#a6a7a9",weight:roadWeight+2,opacity:1}}).addTo(group(layer));
         const pickerStyle={landuse:{color:"#c8d3c4",weight:.6,fillColor:"#e0e9d9",fillOpacity:1},water:{color:"#a9c5d8",weight:1.5,fillColor:"#cddfe9",fillOpacity:1},building:{color:"#969a9d",weight:.65,fillColor:"#c8cace",fillOpacity:.9},road:{color:"#ffffff",weight:3,opacity:1},footpath:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}};
         const geometry = L.geoJSON(feature, {
             ...(options.reportPicker&&pickerStyle[layer]?{pane:"picker-"+layer}:{}),
             bubblingMouseEvents: false,
             style: {
                 color: layer === "road" ? "#b1b4ad" : colour,
-                weight: layer === "road" ? 4 : 1,
+                weight: layer === "road" ? roadWeight : layer==="tree"?3:1,
                 fillColor: colour,
                 fillOpacity: 0.78,
                 bubblingMouseEvents: false,
-                ...(options.reportPicker?pickerStyle[layer]:{})
+                ...(options.reportPicker?pickerStyle[layer]:{}),
+                ...(layer==="road"?{weight:roadWeight}:{}),
+                ...(layer==="landuse"&&isVegetation(feature)?{fillColor:COLOURS.vegetation,fillOpacity:.85}:{} )
             },
             pointToLayer: (_, point) => L.circleMarker(point, {
-                radius: layer === "tree" ? 3 : 4,
-                color: colour, fillOpacity: 0.85, bubblingMouseEvents: false
+                radius: layer === "tree" ? Math.max(3,Math.min(7,treeDimensions(tags).crown*.75)) : 4,
+                color: layer==="tree"?"#2d6741":colour,fillColor:colour,weight:layer==="tree"?1.5:1,fillOpacity: 0.85, bubblingMouseEvents: false
             })
         });
-        const name = feature.properties.tags?.name;
+        const name = tags["name:en"]||tags.name;
         if (name) {
             const label = document.createElement("span");
             label.textContent = name;
@@ -127,6 +143,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         }).addTo(group("boundary"));
     }
     groups.set("issues", issueGroup);
+    labels=createMapLabels(element,world);
 
     function setLayers(next) {
         if (disposed) return;
@@ -135,6 +152,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
             if (key !== "boundary" && layers[key] === false && map.hasLayer(layer)) map.removeLayer(layer);
             if ((key === "boundary" || layers[key] !== false) && !map.hasLayer(layer)) layer.addTo(map);
         }
+        notify();
     }
 
     function setSelection(point) {
@@ -207,7 +225,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         dispose() {
             if (disposed) return;
             disposed = true;
-            resizeObserver.disconnect();
+            resizeObserver.disconnect();labels?.dispose();
             map.stop();
             map.remove();
         }

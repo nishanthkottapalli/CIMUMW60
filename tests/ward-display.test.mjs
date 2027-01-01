@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import polygonClipping from "polygon-clipping";
-import {clipWardWorld,insideDisplayWard} from "../src/ward-display.mjs";
+import {clipWardWorld,contextualWardWorld,insideDisplayWard} from "../src/ward-display.mjs";
 import {bounds,points} from "../src/geography.mjs";
 const outer=[[0,0],[10,0],[10,10],[6,10],[6,4],[4,4],[4,10],[0,10],[0,0]];
 const hole=[[1,1],[3,1],[3,3],[1,3],[1,1]];
@@ -28,3 +28,25 @@ test("clips roads, concavities, holes and multipolygons without modifying the so
     assert.equal(byId.surround.geometry.coordinates[0].length,2);
 });
 test("unavailable outline fails closed",()=>assert.equal(clipWardWorld({...world,ward:null},polygonClipping.intersection),null));
+
+
+test("context keeps connecting roads outside the original ward without extending membership",()=>{
+    const ward={type:"Feature",properties:{ward_no:"60"},geometry:{type:"Polygon",coordinates:[[
+        [72.82,19.13],[72.83,19.13],[72.83,19.15],[72.82,19.15],[72.82,19.13]
+    ]]}};
+    const extent=[72.818,19.128,72.832,19.152];
+    const road=make("crossing","LineString",[[72.8185,19.14],[72.8315,19.14]]);
+    const extTree={...make("outside-tree","Point",[72.819,19.14]),properties:{layer:"tree",tags:{natural:"tree"}}};
+    const intTree={...make("inside-tree","Point",[72.825,19.14]),properties:{layer:"tree",tags:{natural:"tree"}}};
+    const extBuilding={...make("exterior-building","Polygon",[[[72.8185,19.141],[72.819,19.141],[72.819,19.142],[72.8185,19.142],[72.8185,19.141]]]),properties:{layer:"building",tags:{building:"yes"}}};
+    const source={ward,bounds:bounds(points(ward.geometry)),contextExtent:extent,vectors:{features:[road,extTree,intTree,extBuilding]}};
+    const result=contextualWardWorld(source,polygonClipping);
+    assert.equal(result.ward,ward,"Original jurisdiction must not change");
+    assert.deepEqual(result.vectors.features.map(f=>f.id),["crossing","inside-tree"]);
+    assert.equal(result.contextFeatures.find(f=>f.id==="crossing").geometry.coordinates.length,2);
+    assert.ok(result.contextFeatures.every(f=>f.properties.context));
+    assert.ok(result.contextFeatures.some(f=>f.id==="outside-tree"));
+    assert.ok(!result.contextFeatures.some(f=>f.id==="exterior-building"));
+    assert.equal(insideDisplayWard(result,extTree.geometry.coordinates),false);
+    assert.equal(insideDisplayWard(result,intTree.geometry.coordinates),true);
+});

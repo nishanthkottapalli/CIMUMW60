@@ -19,11 +19,12 @@ test("every approved category has a unique descriptive pictogram and plain-langu
     assert.ok(!/<(?:image|script|foreignObject)\b/i.test(svg),"Only self-contained vector pictograms");
 });
 test("report geometry excludes tagged nodes while keeping streets and footprints",()=>{
-    const make=(layer,type)=>({properties:{layer},geometry:{type}});
+    const make=(layer,type,tags={})=>({properties:{layer,tags},geometry:{type}});
     const world={boundaryOnly:false,vectors:{features:[
         make("road","Point"),make("building","Point"),make("road","LineString"),
-        make("building","Polygon"),make("footpath","LineString"),make("poi","Point")
+        make("building","Polygon"),make("footpath","LineString"),make("poi","Point"),
+        make("tree","Point",{natural:"tree"}),make("tree","LineString",{natural:"tree_row"}),make("poi","Point",{name:"School",amenity:"school"})
     ]}};
-    assert.equal(reportGeometry(world).vectors.features.length,3);
-    assert.equal(world.vectors.features.length,6);
+    assert.equal(reportGeometry(world).vectors.features.length,6);
+    assert.equal(world.vectors.features.length,9);
 });

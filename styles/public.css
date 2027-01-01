@@ -332,3 +332,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visibl
 .report-intro { padding:12px 0; }
 .report-intro h1 { font-size:clamp(24px,4vw,34px); }
 @media(max-width:700px){.category-item{min-height:80px}.category-icon{width:34px;height:34px;flex-basis:34px}}
+
+/* Map names are derived from actual source features; the exterior is context only. */
+.geo-map-label { position:absolute; transform:translate(-50%,-50%); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; font-size:11px; line-height:15px; font-weight:650; color:#172c34; text-shadow:0 1px 2px #fff,1px 0 2px #fff,-1px 0 2px #fff; pointer-events:none; }
+.geo-context-label { color:#b8cad0; text-shadow:0 1px 3px #101c27,1px 0 2px #101c27,-1px 0 2px #101c27; }

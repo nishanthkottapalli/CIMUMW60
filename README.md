@@ -93,3 +93,10 @@ The evaluation report uses the main application's Three.js renderer by default, 
 ### v0.5.6 — Ward-centric public map
 
 Both public renderers and the reporting picker use polygon-clipped presentation geography. The verified October 2025 outline is bundled in deployment builds; if no trusted boundary can be loaded, exterior vectors remain hidden. The 3D ward footprint has a translucent holographic boundary curtain; 2D retains a prominent outline. Original OSM acquisition, reporting taxonomy, privacy checks and private evidence contracts are unchanged. Regenerate and redeploy the Apps Script form separately to pick up template and icon changes. 
+
+### v0.5.7 — Geographic fidelity and context
+
+- Retains the pinned approximate October 2025 electoral polygon and holographic boundary. Bright interior geometry remains the sole reportable jurisdiction; muted nearby roads, footpaths, vegetation and named places are orientation context only. Context is bounded by the actual available extract and a maximum 300 m padded bounding rectangle, not a new electoral boundary.
+- Requests road, building, tree, vegetation and named place data from OSM. Falls back to split queries, a current public Geofabrik raw extract, then verified reusable data or OpenFreeMap tiles. The manifest reports actual versus requested extent, counts, acquisition mode, prior snapshot date and mapped orientation names. Tile name anchors do not invent duplicate road centrelines.
+- Individual tree points, mapped rows and vegetation areas are distinct. Tree height and canopy use mapped tags where available and estimates otherwise; no invented tree coordinates. Mapped trees are not a complete inventory. Accurate individual-tree coverage requires a licensed census or field-verified geospatial data.
+- Both 3D and 2D have shared collision-aware labels and context; outside clicks do not change the issue pin. No evidence schema or MLOps changes.

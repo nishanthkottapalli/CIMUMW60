@@ -25,13 +25,15 @@ function intersects(a, b) {
     return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }
 
-function styleProperties(layer, properties) {
+export function styleProperties(layer, properties) {
+    const name=properties.name_en||properties["name:en"]||properties.name;
+    const names=typeof name==="string"&&name?{name}:{};
     if (layer === "building") {
         const height = Number(properties.render_height);
         return {
             layer: "building",
             tags: {
-                building: "yes",
+                building: "yes", ...names,
                 ...(height > 0 && height < 600 ? { height: String(height) } : {})
             }
         };
@@ -40,11 +42,13 @@ function styleProperties(layer, properties) {
         const kind = String(properties.class || "");
         if (["rail", "transit", "aerialway", "ferry"].includes(kind)) return null;
         const foot = ["path", "footway", "pedestrian", "cycleway", "track"].includes(kind);
-        return { layer: foot ? "footpath" : "road", tags: { highway: foot ? "path" : kind || "road" } };
+        return { layer: foot ? "footpath" : "road", tags: { highway: foot ? "path" : kind || "road", ...names } };
     }
-    if (layer === "water") return { layer: "water", tags: { natural: "water" } };
+    if (layer === "transportation_name" && names.name && !["rail","transit","aerialway","ferry"].includes(String(properties.class))) return {layer:"poi",tags:{...names,kind:"road_label"}};
+    if (layer === "poi" && names.name) return {layer:"poi",tags:{...names,kind:String(properties.class||"place")}};
+    if (layer === "water") return { layer: "water", tags: { natural: "water", ...names } };
     if (layer === "landuse" || layer === "landcover" || layer === "park") {
-        return { layer: "landuse", tags: { landuse: String(properties.class || "mapped") } };
+        return { layer: "landuse", tags: { landuse: String(properties.class || "mapped"), ...names } };
     }
     return null;
 }
@@ -91,18 +95,24 @@ export async function fetchTileSnapshot(extent) {
     for (const [x, y] of coordinates) {
         const url = template.replace("{z}", zoom).replace("{x}", x).replace("{y}", y);
         const tile = new VectorTile(new Pbf(await fetchBounded(url, MAX_TILE_BYTES)));
-        for (const layerName of ["building", "transportation", "water", "landuse", "landcover", "park"]) {
+        for (const layerName of ["building", "transportation", "transportation_name", "poi", "water", "landuse", "landcover", "park"]) {
             const layer = tile.layers[layerName];
             if (!layer) continue;
             for (let index = 0; index < layer.length; index++) {
                 const item = layer.feature(index);
                 const properties = styleProperties(layerName, item.properties);
                 if (!properties) continue;
-                const geometry = item.toGeoJSON(x, y, zoom).geometry;
+                let geometry = item.toGeoJSON(x, y, zoom).geometry;
+                // A tile road label is a name anchor, not an additional road.
+                if(layerName==="transportation_name"){
+                    const coordinates=points(geometry);if(!coordinates.length)continue;
+                    geometry={type:"Point",coordinates:coordinates[Math.floor(coordinates.length/2)]};
+                }
+                if(properties.layer==="poi"&&geometry.type!=="Point")continue;
                 if (properties.layer === "building" && !["Polygon", "MultiPolygon"].includes(geometry.type)) continue;
                 const vertices = points(geometry);
                 if (!vertices.length || !intersects(bounds(vertices), extent)) continue;
-                const key = properties.layer + ":" + JSON.stringify(geometry);
+                const key = properties.layer + ":" + (properties.tags.name||"") + ":" + JSON.stringify(geometry);
                 if (exactGeometry.has(key)) continue;
                 exactGeometry.add(key);
 

@@ -183,6 +183,7 @@
         // OSM nodes with highway/building tags are not street centre lines or
         // footprints. Suppress them instead of creating Leaflet image markers.
         const features=world.vectors.features;
+        if(world.contextFeatures?.length)L.geoJSON(world.contextFeatures,{pane:"report-context",interactive:false,style:{color:"#617781",weight:2,fillOpacity:.35},pointToLayer:(_,p)=>L.circleMarker(p,{radius:3,color:"#617781",interactive:false})}).addTo(vectorLayer);
         const lines=feature=>["LineString","MultiLineString"].includes(feature.geometry.type);
         const polygons=feature=>["Polygon","MultiPolygon"].includes(feature.geometry.type);
         const buckets=[
@@ -191,7 +192,9 @@
             {id:"building",matches:f=>f.properties.layer==="building"&&polygons(f),style:{color:"#969a9d",weight:.65,fillColor:"#c8cace",fillOpacity:.9}},
             {id:"road-casing",matches:f=>f.properties.layer==="road"&&lines(f),style:{color:"#a6a7a9",weight:5,opacity:1}},
             {id:"road",matches:f=>f.properties.layer==="road"&&lines(f),style:{color:"#ffffff",weight:3,opacity:1}},
-            {id:"footpath",matches:f=>f.properties.layer==="footpath"&&lines(f),style:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}}
+            {id:"footpath",matches:f=>f.properties.layer==="footpath"&&lines(f),style:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}},
+            {id:"tree",matches:f=>f.properties.layer==="tree"&&(f.geometry.type==="Point"||lines(f)),style:{color:"#428454",weight:3,fillColor:"#428454",fillOpacity:.85}},
+            {id:"poi",matches:f=>f.properties.layer==="poi"&&f.geometry.type==="Point"&&f.properties.tags?.kind!=="road_label",style:{color:"#727275",weight:1,fillOpacity:.8}}
         ];
         let drawn=0;
         for(const bucket of buckets){
@@ -202,14 +205,14 @@
                 style:bucket.style,
                 // Defence in depth: even if point geometry is enabled later,
                 // use vector paths, never an external marker icon.
-                pointToLayer:(_,latlng)=>L.circleMarker(latlng,{radius:2,interactive:false})
+                pointToLayer:(_,latlng)=>L.circleMarker(latlng,{...bucket.style,radius:bucket.id==="tree"?4:3,interactive:false})
             }).addTo(vectorLayer);
         }
         const [west,south,east,north]=world.bounds;
         vectorBounds=L.latLngBounds([south,west],[north,east]);
         const names=new Map();
         for(const feature of features){
-            if(feature.geometry.type==="Point" || !["road","footpath","building","landuse"].includes(feature.properties.layer))continue;
+            if(!["road","footpath","building","landuse","poi"].includes(feature.properties.layer))continue;
             const name=(feature.properties.tags?.name || feature.properties.tags?.["name:en"] || "").trim();
             if(!name)continue;
             const bounds=L.geoJSON(feature,{pointToLayer:(_,point)=>L.circleMarker(point)}).getBounds();
@@ -330,7 +333,7 @@
                 zoomSnap:0.5,zoomDelta:0.5,minZoom:12,maxZoom:21,
                 zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false
             }).setView([19.141,72.825],15.5);
-            for(const [id,z] of Object.entries({landuse:310,water:320,building:330,"road-casing":340,road:350,footpath:360,boundary:410,selection:650})){
+            for(const [id,z] of Object.entries({context:215,landuse:310,water:320,building:330,"road-casing":340,road:350,footpath:360,tree:365,poi:370,boundary:410,selection:650})){
                 map.createPane("report-"+id);
                 map.getPane("report-"+id).style.zIndex=String(z);
             }

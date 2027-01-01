@@ -19,6 +19,10 @@ for(let i=0;i<12;i++){
     features.push(feature("point-"+i,i%2?"road":"building",{type:"Point",coordinates:[x,y]},{name:"Tag node "+i}));
 }
 features.push(feature("exterior","road",{type:"LineString",coordinates:[[72.8195,19.14],[72.8196,19.141]]},{highway:"residential",name:"Exterior fixture road"}));
+features.push(feature("tree","tree",{type:"Point",coordinates:[72.825,19.141]},{natural:"tree",height:"8",diameter_crown:"5"}));
+features.push(feature("row","tree",{type:"LineString",coordinates:[[72.824,19.141],[72.825,19.142]]},{natural:"tree_row"}));
+features.push(feature("school","poi",{type:"Point",coordinates:[72.8253,19.1413]},{amenity:"school",name:"Fixture school"}));
+features.push(feature("exterior-tree","tree",{type:"Point",coordinates:[72.8195,19.14]},{natural:"tree"}));
 const osm={format:"cimumw60.osm-display-v1",licence:"ODbL-1.0",features};
 const manifest={schema:"cimumw60.public-osm.v1",licence:"ODbL-1.0",boundary_revision:SOURCE_REVISION,
     bbox:[72.819,19.128,72.831,19.154],osm_sha256:createHash("sha256").update(JSON.stringify(osm)).digest("hex")};
@@ -91,13 +95,20 @@ try{
         await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("30"));
         await page.locator("#map-north").click();
         await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("0"));
-        assert.equal(await page.locator("#map").getAttribute("data-vector-count"),"24");
-        assert.equal(await page.locator("#map").getAttribute("data-point-count"),"12");
+        assert.equal(await page.locator("#map").getAttribute("data-vector-count"),"27");
+        assert.equal(await page.locator("#map").getAttribute("data-point-count"),"14");
         assert.equal(await page.locator("#tiles").count(),0);
         assert.equal(await page.locator("#map .leaflet-marker-pane").locator("img").count(),0);
         assert.ok((await page.locator("#map").boundingBox()).height>=340);
         await page.locator("#place-search").fill("Exterior fixture road");
-        assert.equal(await page.locator("#place-results button").count(),0);
+        assert.equal(await page.locator("#place-results button").count(),1);
+        assert.match(await page.locator("#place-results button").textContent(),/outside ward/);
+        await page.locator("#place-results button").click();
+        assert.equal(await page.locator("#lat").inputValue(),"","Nearby orientation must not create a pin");
+        await page.locator("#place-search").fill("Fixture school");
+        assert.equal(await page.locator("#place-results button").count(),1);
+        assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
+        assert.ok(Number(await page.locator("#map").getAttribute("data-context-count"))>=3);
         await page.locator("#place-search").fill("Fixture street 5");
         await page.locator("#place-results button").first().click();
         assert.match(await page.locator("#pin-status").textContent(),/Centred on Fixture street 5/);
@@ -117,6 +128,8 @@ try{
         assert.equal(await page.locator("#note").inputValue(),"Synthetic draft retained across map modes");
         assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
+        assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
+        assert.ok(await page.locator("#map .leaflet-ward-context-pane path").count()>0);
         await page.locator("#fit").click();
         await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});
         assert.equal(await page.locator("#lat").inputValue(),lat,"Exterior clicks must not move an existing pin");
@@ -129,7 +142,7 @@ try{
         assert.equal(await page.locator("#lat").inputValue(),lat);
         assert.equal(await page.locator("#lon").inputValue(),lon);
         await page.locator("#retry-map").click();
-        await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&document.querySelector("#map").dataset.vectorCount==="24");
+        await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&document.querySelector("#map").dataset.vectorCount==="27");
         assert.equal(await page.locator("#lat").inputValue(),lat);
         assert.equal(await page.locator("#lon").inputValue(),lon);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -151,7 +164,7 @@ try{
     const blocked=await contextFor({width:390,height:844},"no-webgl");
     assert.equal(await blocked.page.locator("#map").getAttribute("data-mode"),"2d");
     assert.match(await blocked.page.locator("#report-map-fallback").textContent(),/unavailable/);
-    assert.equal(await blocked.page.locator("#map").getAttribute("data-vector-count"),"24");
+    assert.equal(await blocked.page.locator("#map").getAttribute("data-vector-count"),"27");
     await blocked.verify();
     const missing=await contextFor({width:390,height:844},"no-boundary");
     assert.match(await missing.page.locator("#map-status").textContent(),/outline unavailable/);

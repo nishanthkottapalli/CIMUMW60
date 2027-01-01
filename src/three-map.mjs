@@ -3,7 +3,7 @@
  * Pointer gestures are independent of civic data; no external map requests.
  */
 import { parts, lines, height, width } from "./geography.mjs";
-import { COLOURS, markerColour, defaultLayers } from "./map-style.mjs";
+import { COLOURS, markerColour, defaultLayers, treeDimensions, isVegetation, createMapLabels } from "./map-style.mjs";
 import { bearing, clamp, fitSpan, panTarget, zoomSpan } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 
@@ -28,37 +28,34 @@ function shapeFor(T, polygon, project) {
     return shape;
 }
 
-function roadGeometry(T, line, project, roadWidth) {
-    const points = line.map(project);
-    const vertices = [];
-    const indices = [];
-    for (let index = 1; index < points.length; index++) {
-        const start = points[index - 1], end = points[index];
-        const dx = end[0] - start[0], dz = end[1] - start[1];
-        const distance = Math.hypot(dx, dz);
-        if (distance < 0.001) continue;
-        const nx = -dz / distance * roadWidth / 2;
-        const nz = dx / distance * roadWidth / 2;
-        const offset = vertices.length / 3;
-        for (const [point, sign] of [[start, 1], [start, -1], [end, 1], [end, -1]]) {
-            vertices.push(point[0] + sign * nx, 0.09, point[1] + sign * nz);
-        }
-        indices.push(offset, offset + 1, offset + 2, offset + 2, offset + 1, offset + 3);
+function roadGeometry(T,line,project,roadWidth,y=.09){
+    const points=line.map(project).filter((p,i,a)=>i===0||Math.hypot(p[0]-a[i-1][0],p[1]-a[i-1][1])>.001);
+    if(points.length<2)return null;
+    const normals=[];
+    for(let i=1;i<points.length;i++){
+        const dx=points[i][0]-points[i-1][0],dz=points[i][1]-points[i-1][1],d=Math.hypot(dx,dz);
+        normals.push([-dz/d,dx/d]);
     }
-    if (!vertices.length) return null;
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
+    const vertices=[],indices=[],half=roadWidth/2;
+    for(let i=0;i<points.length;i++){
+        const a=normals[Math.max(0,i-1)],b=normals[Math.min(i,normals.length-1)];
+        const sum=[a[0]+b[0],a[1]+b[1]],n=Math.hypot(...sum);
+        const m=n>.001?[sum[0]/n,sum[1]/n]:b;
+        const scale=half/Math.max(.5,Math.abs(m[0]*b[0]+m[1]*b[1]));
+        for(const sign of [1,-1])vertices.push(points[i][0]+m[0]*scale*sign,y,points[i][1]+m[1]*scale*sign);
+        if(i){const k=2*(i-1);indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+    }
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+    geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 
 /** Merge small geographic batches per layer/cell; retain per-face feature identity. */
-function makeBatches(T, world, materialFor, groupFor) {
+function makeBatches(T, world, materialFor, groupFor, context=false) {
     const chunks = new Map();
     const project = world.projection.toWorld;
 
-    function add(geometry, layer, feature) {
+    function add(geometry, layer, feature, material=layer) {
         if (!geometry) return;
         const raw = geometry.index ? geometry.toNonIndexed() : geometry;
         if (raw !== geometry) geometry.dispose();
@@ -66,14 +63,16 @@ function makeBatches(T, world, materialFor, groupFor) {
         const box = raw.boundingBox;
         const x = (box.min.x + box.max.x) / 2;
         const z = (box.min.z + box.max.z) / 2;
-        const key = layer + ":" + Math.floor(x / 180) + ":" + Math.floor(z / 180);
-        if (!chunks.has(key)) chunks.set(key, { layer, entries: [] });
+        const key = layer + ":" + material + ":" + Math.floor(x / 180) + ":" + Math.floor(z / 180);
+        if (!chunks.has(key)) chunks.set(key, { layer, material, entries: [] });
         chunks.get(key).entries.push({ geometry: raw, feature });
     }
 
     for (const feature of world.vectors.features) {
         const layer = feature.properties.layer;
         const geometry = feature.geometry;
+        const tags=feature.properties.tags||{};
+        const material=layer==="landuse"&&isVegetation(feature)?"vegetation":layer;
         for (const polygon of parts(geometry)) {
             const shape = shapeFor(T, polygon, project);
             const mesh = layer === "building"
@@ -81,26 +80,36 @@ function makeBatches(T, world, materialFor, groupFor) {
                     depth: height(feature.properties.tags).value, bevelEnabled: false
                 }) : new T.ShapeGeometry(shape);
             mesh.rotateX(-Math.PI / 2);
-            if (layer !== "building") mesh.translate(0, 0.03, 0);
-            add(mesh, layer, feature);
+            if (layer !== "building") mesh.translate(0,context?-.18:.03,0);
+            add(mesh, layer, feature,material);
         }
 
         for (const line of lines(geometry)) {
-            const roadWidth = layer === "barrier" ? 0.35 : width(feature.properties.tags);
-            add(roadGeometry(T, line, project, roadWidth), layer, feature);
+            const roadWidth=layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags);
+            add(roadGeometry(T,line,project,roadWidth,context?-.12:layer==="tree"?.18:.09),layer,feature,material);
         }
 
         if (geometry.type === "Point") {
-            const [x, z] = project(geometry.coordinates);
-            const mesh = layer === "tree"
-                ? new T.ConeGeometry(2, 5, 8) : new T.SphereGeometry(0.8, 8, 6);
-            mesh.translate(x, layer === "tree" ? 2.5 : 1, z);
-            add(mesh, layer, feature);
+            const [x,z]=project(geometry.coordinates);
+            // Tagged OSM junctions and footprint nodes are not buildings/roads.
+            if(["road","footpath","building"].includes(layer))continue;
+            if(layer==="tree"){
+                const d=treeDimensions(tags),trunkHeight=d.height*.42;
+                const trunk=new T.CylinderGeometry(Math.max(.10,d.crown*.035),Math.max(.13,d.crown*.05),trunkHeight,6);
+                trunk.translate(x,trunkHeight/2,z);add(trunk,layer,feature,"tree-trunk");
+                const canopy=d.conifer?new T.ConeGeometry(d.crown/2,d.height*.78,8):
+                    new T.SphereGeometry(1,8,6).scale(d.crown/2,d.height*.35,d.crown/2);
+                canopy.translate(x,d.conifer?d.height*.61:d.height*.65,z);
+                add(canopy,layer,feature,"tree");
+            }else if(tags.kind!=="road_label"){
+                const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
+                mesh.translate(x,1.2,z);add(mesh,layer,feature,material);
+            }
         }
     }
 
     const meshes = [];
-    for (const { layer, entries } of chunks.values()) {
+    for (const { layer, material, entries } of chunks.values()) {
         const vertexCount = entries.reduce((total, entry) =>
             total + entry.geometry.getAttribute("position").count, 0);
         if (!vertexCount) continue;
@@ -122,7 +131,7 @@ function makeBatches(T, world, materialFor, groupFor) {
         merged.setAttribute("position", new T.BufferAttribute(positions, 3));
         merged.setAttribute("normal", new T.BufferAttribute(normals, 3));
         merged.computeBoundingSphere();
-        const mesh = new T.Mesh(merged, materialFor(layer));
+        const mesh = new T.Mesh(merged, materialFor(material));
         mesh.userData.faces = faces;
         mesh.userData.layer = layer;
         groupFor(layer).add(mesh);
@@ -200,6 +209,12 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         scene.add(floor);floors.push(floor);
     }
     const features=makeBatches(T,world,materialFor,groupFor);
+    const contextColours={road:"#738791",footpath:"#50646e",water:"#344f63",landuse:"#374f44",vegetation:"#42634d",tree:"#456d53","tree-trunk":"#514d40",poi:"#83949e",barrier:"#52636b"};
+    if(world.contextFeatures?.length)makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
+        key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true);
+    element.dataset.contextCount=String(world.contextFeatures?.length||0);
+    element.dataset.treeCount=String(world.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length);
+    const labels=createMapLabels(element,world);
     // Static transparent holographic wall, without an additional animation loop.
     const wallHeight=clamp(extentDepth*.025,28,72);
     const wallMaterial=new T.ShaderMaterial({
@@ -301,6 +316,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         for (const marker of markers.children) marker.scale.setScalar(markerSize);
         selection.scale.setScalar(markerSize * 1.2);
         renderer.render(scene, camera);
+        labels.update(point=>{const [x,z]=projection.toWorld(point),p=new T.Vector3(x,1,z).project(camera);return [(p.x+1)*size.width/2,(1-p.y)*size.height/2];},span/size.height,layers);
         if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");
         options.onViewChange?.(getView());
     }
@@ -513,7 +529,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         try { render(); }
         catch (error) {
             disposed = true;
-            observer.disconnect();
+            observer.disconnect();labels.dispose();
             scene.traverse(object => {
                 object.geometry?.dispose();
                 if (object.material && !Array.isArray(object.material)) object.material.dispose();
@@ -552,7 +568,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         dispose() {
             if (disposed) return;
             disposed = true;
-            observer.disconnect();
+            observer.disconnect();labels.dispose();
             cancelAnimationFrame(frame);
             clearMarkers();
             const geometries = new Set(), usedMaterials = new Set();
