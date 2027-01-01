@@ -64,6 +64,7 @@ jobs:
           CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED: ${{ vars.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED }}
         run: node scripts/verify-pages.mjs
       - run: node tests/scene-rotation-browser.mjs
+      - run: node tests/mesh-stream-browser.mjs
       - run: node tests/public-browser.mjs
       - run: node tests/google-browser.mjs
       - run: node tests/evaluation-browser.mjs

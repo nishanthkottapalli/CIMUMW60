@@ -6,7 +6,8 @@ import {makeBatches} from "../geometry/batcher.mjs";
 
 export function createMeshStream(T,world,features,terrain,materials,group,quality,options={}){
     const heights=terrain.active?world.sceneAssets.terrain.heights:[0];
-    const minY=Math.min(...heights),maxY=Math.max(...heights);
+    let minY=Infinity,maxY=-Infinity;
+    for(const height of heights){minY=Math.min(minY,height);maxY=Math.max(maxY,height);}
     const tiles=meshTileCatalogue(features,world.projection.toWorld,{minY,maxY});
     const maxHeight=tiles.reduce((n,t)=>Math.max(n,t.bounds[4]),maxY);
     const frustum=new T.Frustum(),matrix=new T.Matrix4(),box=new T.Box3();

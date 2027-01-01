@@ -115,6 +115,10 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     element.dataset.regionalContext=world.contextExtended?"extended":"local";
     element.dataset.treeCount=String(world.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length);
     const labels=createMapLabels(element,world);
+    const streamStatus=document.createElement("span");
+    streamStatus.textContent="Loading nearby 3D detail…";streamStatus.hidden=true;streamStatus.setAttribute("role","status");
+    Object.assign(streamStatus.style,{position:"absolute",top:"12px",left:"12px",zIndex:"430",pointerEvents:"none",background:"#fffffff2",color:"#263b39",font:"600 11px/1.4 system-ui,sans-serif",padding:"5px 8px",borderRadius:"5px"});
+    element.append(streamStatus);
     addWardBoundary(T,world,terrain,groupFor,extentDepth);
     element.dataset.wardBoundary="holographic-wall";
 
@@ -189,6 +193,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         camera.lookAt(target[0], targetY, target[1]);
         camera.updateProjectionMatrix();
         const residency=stream.update(camera,target,layers.context!==false,4);
+        streamStatus.hidden=residency.pending===0;
         for(const key of ["pending","active","resident","total","evictions","builds"])element.dataset["tile"+key[0].toUpperCase()+key.slice(1)]=String(residency[key]);
         const settings=quality.update({metresPerPixel:span/size.height,span,aspect,target,targetY,heightRange,contextVisible:layers.context!==false});
         // Do not reset the drawing buffer during each rotation frame.
@@ -432,7 +437,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         try { render(); }
         catch (error) {
             disposed = true;
-            observer.disconnect();labels.dispose();cancelAnimationFrame(frame);stream.dispose();
+            observer.disconnect();labels.dispose();streamStatus.remove();cancelAnimationFrame(frame);stream.dispose();
             scene.traverse(object => {
                 if(object.isInstancedMesh){object.dispose();for(const g of Object.values(object.userData.lodGeometries||{}))g.dispose();}
                 object.geometry?.dispose();
@@ -475,7 +480,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         dispose() {
             if (disposed) return;
             disposed = true;
-            observer.disconnect();labels.dispose();
+            observer.disconnect();labels.dispose();streamStatus.remove();
             cancelAnimationFrame(frame);
             clearMarkers();stream.dispose();
             const geometries = new Set(), usedMaterials = new Set();

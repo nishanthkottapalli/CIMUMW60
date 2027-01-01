@@ -91,6 +91,7 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
         document.querySelector("#map-loading").hidden &&
         document.querySelector("#page-map").getAttribute("aria-busy") === "false"
     );
+    if(await page.locator("#map").getAttribute("data-mode")==="3d")await page.waitForFunction(()=>document.querySelector("#map").dataset.tilePending==="0");
     return { context, page, errors };
 }
 
@@ -225,6 +226,7 @@ try {
         await page.waitForFunction(()=>document.querySelector("#page-map").getAttribute("aria-busy")==="false"&&document.querySelector("#map-loading").hidden);
     }
     assert.equal(await page.locator("footer.cw-footer").count(),1);
+    assert.equal(await page.locator("footer.cw-footer").evaluate(n=>getComputedStyle(n).textAlign),"center");
     assert.match(await page.locator("footer.cw-footer").textContent(),/^CIMUMW60 · Public reporting · v\d+\.\d+\.\d+/);
     await page.locator('[data-page="data"]').click();
     assert.match(await page.locator("#page-data").textContent(), /Not published/);
