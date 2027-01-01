@@ -28,7 +28,7 @@ function cap(T,patch,base,heightAt,positions,uvs,up=true) {
         appendTriangle(positions,uvs,...vertices.map(p=>[p[0],base+heightAt(p),p[1]]),...vertices);
     }
 }
-export function buildingMeshes(T,polygon,project,tags,terrain,identity="") {
+export function buildingMeshes(T,polygon,project,tags,terrain,identity="",exposure=null) {
     // Deterministic representative texture phase; floor and bay alignment stay intact.
     let hash=0;for(const ch of String(identity))hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
     const facadePhase=(hash%4)*3;
@@ -36,7 +36,9 @@ export function buildingMeshes(T,polygon,project,tags,terrain,identity="") {
     const spec=buildingSpec(tags),plan=roofPlan(footprint,spec,tags),appearance=buildingAppearance(tags);
     const ground=Math.min(...footprint[0].map(p=>terrain.sample(...p)));
     const base=ground+spec.base;
-    const walls=[],wallUV=[],roofs=[],roofUV=[];
+    const walls=[],wallUV=[],roofs=[],roofUV=[],front=[],frontUV=[];
+    const retail=spec.base===0&&(tags.building==="retail"||!!tags.shop||tags["building:use"]==="retail");
+    const frontTop=base+Math.min(spec.floorPitch,Math.max(0,spec.eave-spec.base));
     for(const [ri,ring0] of plan.rings.entries()){
         const ring=wallRing(ring0,plan);
         // For X/Z geometry, a counter-clockwise exterior makes these
@@ -54,16 +56,60 @@ export function buildingMeshes(T,polygon,project,tags,terrain,identity="") {
             // Fit an integral number of representative bays to each wall;
             // no partial window from the adjacent wall wraps around a corner.
             const u=facadePhase,v=facadePhase+Math.max(1,Math.round(length/3))*3,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
-            appendTriangle(walls,wallUV,p,r,q,[u,0],[v,vb],[v,0]);
-            appendTriangle(walls,wallUV,p,s,r,[u,0],[u,va],[v,vb]);
+            const clipped=exposure?.wall(a,b,base,ah,bh);
+            if(clipped===null||clipped===undefined){
+                // Use the same triangulation path for retail and plain walls.
+                emitWall([[[0,base],[length,base],[length,bh],[0,ah],[0,base]]]);
+            }else for(const patch of clipped)emitWall(patch);
+            function emitWall(patch){
+                // Tessellate in the original wall plane. Preserve UV phase
+                // and height from the original source wall, not the cut face.
+                const rings=patch.map(ring=>ring.slice(0,-1));
+                if(!rings[0]||rings[0].length<3)return;
+                const vertices=rings.flat(),faces=T.ShapeUtils.triangulateShape(rings[0].map(p=>new T.Vector2(...p)),rings.slice(1).map(r=>r.map(p=>new T.Vector2(...p))));
+                const lerp=(a,b,t)=>a+(b-a)*t;
+                function emit(poly,lower){
+                    if(poly.length<3)return;
+                    for(let j=1;j<poly.length-1;j++){
+                        let triangle=[poly[0],poly[j],poly[j+1]];
+                        const [A,B,C]=triangle,sign=(B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]);
+                        if(Math.abs(sign)<1e-9)continue;
+                        if(sign>0)triangle=[A,C,B];
+                        const positions=triangle.map(([x,y])=>[lerp(a[0],b[0],x/length),y,lerp(a[1],b[1],x/length)]);
+                        const tex=triangle.map(([x,y])=>[lerp(u,v,x/length),(y-base)/spec.floorPitch]);
+                        appendTriangle(lower?front:walls,lower?frontUV:wallUV,...positions,...tex);
+                    }
+                }
+                function clipHeight(poly,below){
+                    const result=[];
+                    for(let i=0;i<poly.length;i++){
+                        const p=poly[i],q=poly[(i+1)%poly.length],pin=below?p[1]<=frontTop:p[1]>=frontTop,qin=below?q[1]<=frontTop:q[1]>=frontTop;
+                        if(pin)result.push(p);
+                        if(pin!==qin)result.push([lerp(p[0],q[0],(frontTop-p[1])/(q[1]-p[1])),frontTop]);
+                    }
+                    return result;
+                }
+                for(const face of faces){
+                    const tri=face.map(i=>vertices[i]);
+                    if(retail&&frontTop>base){emit(clipHeight(tri,true),true);emit(clipHeight(tri,false),false);}
+                    else emit(tri,false);
+                }
+            }
             distance+=length;
         }
     }
-    for(const patch of plan.patches)cap(T,patch,ground,plan.heightAt,roofs,roofUV);
-    // Cap elevated building parts from below as well. No invented support columns.
-    if(spec.base>0)cap(T,plan.rings,ground,()=>spec.base,roofs,roofUV,false);
+    for(const patch of plan.patches){
+        const visible=plan.kind==="flat"?exposure?.cap(patch,ground+spec.total,true):null;
+        for(const region of visible??[patch])cap(T,region,ground,plan.heightAt,roofs,roofUV);
+    }
+    // Raised underside: only the exposed part remains.
+    if(spec.base>0){
+        const visible=exposure?.cap(plan.rings,base,false);
+        for(const region of visible??[plan.rings])cap(T,region,ground,()=>spec.base,roofs,roofUV,false);
+    }
     const items=[];
     if(walls.length)items.push({geometry:meshGeometry(T,walls,wallUV,appearance.wallColour),material:appearance.material,texture:appearance.textures.wall});
+    if(front.length)items.push({geometry:meshGeometry(T,front,frontUV,appearance.wallColour),material:"building-wall",texture:"retail-front"});
     if(roofs.length)items.push({geometry:meshGeometry(T,roofs,roofUV,appearance.roofColour),material:"building-roof",texture:appearance.textures.roof});
     return {items,spec,roof:plan.kind,roofFallback:plan.fallback,appearance};
 }

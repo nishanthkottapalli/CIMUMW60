@@ -43,9 +43,9 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         // Underground segments are not surface ribbons; the 2D view retains dashed routes.
         if(road?.underground)continue;
         const material=feature.properties.displayCover||(["landuse","water"].includes(layer)?coverMaterial(feature):layer);
-        for (const polygon of parts(geometry)) {
+        for (const [polygonIndex,polygon] of parts(geometry).entries()) {
             if(layer==="building"){
-                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id);
+                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id,world.buildingExposure?.get(feature,polygonIndex));
                 const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource,textures:model.appearance.textures}}};
                 for(const item of model.items)add(item.geometry,layer,rendered,materialKey(item.material,item.texture));
             }else {

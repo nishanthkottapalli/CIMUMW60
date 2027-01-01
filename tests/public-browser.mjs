@@ -233,7 +233,10 @@ try {
     assert.equal(await page.locator("footer.cw-footer").evaluate(n=>getComputedStyle(n).textAlign),"center");
     assert.match(await page.locator("footer.cw-footer").textContent(),/^CIMUMW60 · Public reporting · v\d+\.\d+\.\d+/);
     await page.locator('[data-page="data"]').click();
-    assert.match(await page.locator("#page-data").textContent(), /Not published/);
+    assert.match(await page.locator("#page-data").textContent(), /No reports published yet/);
+    assert.equal(await page.locator("#geo-stats .geo-stat").count(),3);
+    assert.equal(await page.locator(".privacy-details[open]").count(),0);
+    assert.match(await page.locator("#page-data").textContent(),/does not automatically upload/);
     assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);
     for (const forbidden of ["data/issues.json", "data/chronology.json", "src/fixtures.mjs", "src/app.mjs"]) {
         assert.equal((await context.request.get(base + forbidden)).status(), 404);
