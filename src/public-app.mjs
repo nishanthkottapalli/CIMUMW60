@@ -4,6 +4,7 @@
  */
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
+import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName, featureSearchText, treeDimensions } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
@@ -130,6 +131,7 @@ function selectPoint(point, feature) {
     if (feature) {
         const layer = LAYERS.find(item => item.id === feature.properties.layer);
         if (layer) detail.append(node("p", layer.label));
+        if(feature.properties.reviewed){const source=feature.properties.source;detail.append(node("p","Human-reviewed · "+source.kind+" · "+source.observed_on+" · "+source.licence+(source.accuracy_m===null?"":" · "+source.accuracy_m+" m accuracy")));}
         if (feature.properties.layer === "tree" && feature.geometry.type === "Point") {
             const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
         }
@@ -235,9 +237,10 @@ async function loadMap() {
         status("Loading real roads and buildings", true);
 
         // Load both sources concurrently but never render an unclipped extract.
-        const [boundary,snapshot]=await Promise.all([
+        const [boundary,snapshot,release]=await Promise.all([
             state.boundary ? Promise.resolve(state.boundary) : loadPublishedBoundary({offlineOnly}).catch(()=>null),
-            loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;})
+            loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;}),
+            readRelease().catch(()=>null)
         ]);
         state.boundary=boundary;
         state.snapshot=snapshot;
@@ -247,8 +250,8 @@ async function loadMap() {
         if(boundary){
             try{
                 const raw=snapshot?snapshotWorld(snapshot,boundary):buildWorld(await loadPublishedVectors(boundary,{offlineOnly}));
-                state.world=await wardDisplayWorld(raw);
-            }catch(error){console.warn("Ward display:",error.message);}
+                state.world=await wardDisplayWorld(mergeApprovedGeography(raw,release));
+            }catch(error){console.warn("Ward display:",error.message);if(release?.state==="published")state.world=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));}
         }
         if(state.selection&&!insideDisplayWard(state.world,state.selection))clearSelection();
         state.mode="2d";
@@ -413,6 +416,8 @@ function locateCase(row){
 
 function renderData() {
     const features = state.world?.vectors.features || [];
+    const reviewed=state.world?.geographicRelease;
+    $("reviewed-geography").textContent=reviewed?"Reviewed assets · "+reviewed.assets.length+" · revision "+reviewed.revision:"No independently reviewed geographic release loaded.";
     $("geo-stats").replaceChildren();
     if (!features.length) {
         $("source-status").textContent = "Road and building geometry is not loaded.";

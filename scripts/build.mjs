@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { buildEvaluation } from "./build-evaluation.mjs";
+import { buildGeography } from "./build-geography.mjs";
 import { validatePublication } from "../src/publication.mjs";
 import { publishedBoundary } from "../src/public-geography.mjs";
 
@@ -40,7 +41,7 @@ if (publicBuild) {
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
         "src/maps.mjs", "src/ward-display.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
-        "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
+        "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
         "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
     ]) {
         await copy(file, path.join(output, file));
@@ -56,6 +57,7 @@ if (publicBuild) {
     const publication = validatePublication(JSON.parse(await fs.readFile(sourcePublication,"utf8")));
     await fs.writeFile(path.join(output,"data/publication.json"),JSON.stringify(publication,null,2)+"\n");
     await buildEvaluation(output);
+    await buildGeography(output);
 
     // Bundle the verified electoral polygon, independent of runtime mirror availability.
     try {

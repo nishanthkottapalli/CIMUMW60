@@ -1,6 +1,7 @@
 /** Shared-engine report location picker. No raw report data is uploaded here. */
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
+import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, snapshotWorld, boundaryWorld } from "./public-geography.mjs";
 import { extractWard, points, bounds } from "./geography.mjs";
 import { featureSearchText } from "./map-style.mjs";
@@ -19,7 +20,7 @@ export function reportGeometry(world) {
             (["building","landuse"].includes(layer)&&POLYGON.has(kind)) ||
             (layer==="water"&&(LINE.has(kind)||POLYGON.has(kind))) ||
             (layer==="tree"&&(kind==="Point"||LINE.has(kind))) ||
-            (layer==="poi"&&!!(f.properties.tags?.name||f.properties.tags?.["name:en"]));
+            (["poi","infrastructure"].includes(layer)&&(kind==="Point")&&!!(f.properties.tags?.name||f.properties.tags?.["name:en"]||f.properties.tags?.kind));
     });
     return {...world,vectors:{...world.vectors,features},boundaryOnly:features.length===0};
 }
@@ -27,7 +28,7 @@ export function reportGeometry(world) {
 function catalogue(world) {
     const names=new Map();
     for(const feature of [...(world?.vectors.features||[]),...(world?.contextFeatures||[])]){
-        if(!["road","footpath","building","landuse","poi"].includes(feature.properties.layer))continue;
+        if(!["road","footpath","building","landuse","poi","infrastructure"].includes(feature.properties.layer))continue;
         const name=(feature.properties.tags?.["name:en"]||feature.properties.tags?.name||"").trim();
         if(!name)continue;
         const extent=bounds(points(feature.geometry)),key=name.toLocaleLowerCase();
@@ -137,13 +138,13 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         const previous=renderer?.getView();
         try {
             const offlineOnly=!navigator.onLine;
-            const [boundary,snapshot]=await Promise.all([
+            const [boundary,snapshot,release]=await Promise.all([
                 loadPublishedBoundary({offlineOnly}).catch(()=>null),
-                loadPublishedSnapshot({offlineOnly}).catch(()=>null)
+                loadPublishedSnapshot({offlineOnly}).catch(()=>null),readRelease().catch(()=>null)
             ]);
             let parsed=null;
-            if(snapshot&&boundary){try{parsed=await wardDisplayWorld(snapshotWorld(snapshot,boundary));}catch{}}
-            if(!parsed&&boundary)parsed=boundaryWorld(boundary);
+            if(snapshot&&boundary){try{parsed=await wardDisplayWorld(mergeApprovedGeography(snapshotWorld(snapshot,boundary),release));}catch{}}
+            if(!parsed&&boundary)parsed=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));
             world=reportGeometry(parsed);
             names=catalogue(world);
             element.dataset.vectorCount=String(world?.vectors.features.length||0);

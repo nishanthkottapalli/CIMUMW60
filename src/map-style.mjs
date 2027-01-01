@@ -11,7 +11,8 @@ export const COLOURS = {
     vegetation: "#9aba93",
     context: "#617781",
     barrier: "#9d9da0",
-    poi: "#727275"
+    poi: "#727275",
+    infrastructure:"#6b7995"
 };
 
 export const LAYERS = [
@@ -25,6 +26,7 @@ export const LAYERS = [
     { id: "water", label: "Water", colour: COLOURS.water },
     { id: "barrier", label: "Barriers", colour: COLOURS.barrier },
     { id: "poi", label: "Mapped places", colour: COLOURS.poi },
+    { id: "infrastructure", label: "Public infrastructure", colour: COLOURS.infrastructure },
     { id: "issues", label: "Reviewed hotspots", colour: "#c77b36" }
 ];
 
@@ -61,7 +63,7 @@ export function mapLabelCandidates(world){
     const names=new Map();
     for(const f of [...world.vectors.features,...(world.contextFeatures||[])]){
         const tags=f.properties.tags||{},name=tags["name:en"]||tags.name;
-        if(!name||!["road","footpath","poi","landuse","building"].includes(f.properties.layer))continue;
+        if(!name||!["road","footpath","poi","landuse","building","infrastructure"].includes(f.properties.layer))continue;
         const layer=f.properties.layer,road=layer==="road"||tags.kind==="road_label";
         const major=["motorway","trunk","primary","secondary","tertiary"].includes(tags.highway);
         const publicPlace=layer==="landuse"&&isVegetation(f)||!!tags.public_transport||["station","halt"].includes(tags.railway)||["school","hospital","police","fire_station","marketplace","college","university","bus_station","place_of_worship","library"].includes(tags.amenity)||["park","school","hospital","railway","bus","college","town_hall"].includes(tags.kind);
