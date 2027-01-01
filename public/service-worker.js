@@ -10,6 +10,8 @@ const SHELL = [
     "./src/scene/lighting.mjs",
     "./src/scene/depth-policy.mjs",
     "./src/scene/quality.mjs",
+    "./src/scene/mesh-stream.mjs",
+    "./src/spatial/mesh-tiles.mjs",
     "./src/scene/diagnostics.mjs",
     "./src/geometry/surface-stack.mjs",
     "./src/scene/boundary.mjs",

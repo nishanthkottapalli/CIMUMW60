@@ -17,6 +17,8 @@ import {composeLandCover} from "./geometry/surface-stack.mjs";
 import {cameraDepthRange,sceneHeightRange} from "./scene/depth-policy.mjs";
 import {createSceneQuality} from "./scene/quality.mjs";
 import {createDiagnostics} from "./scene/diagnostics.mjs";
+import {createMeshStream} from "./scene/mesh-stream.mjs";
+import {streamable} from "./spatial/mesh-tiles.mjs";
 
 const RADIANS = Math.PI / 180;
 
@@ -87,7 +89,11 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const insideCover=composeLandCover(interiorRows,projection,clipping),outsideCover=composeLandCover(contextRows,projection,clipping);
     const features=makeBatches(T,{...world,vectors:{features:insideCover.features}},key=>materials.get(key),groupFor,false,terrain);
     const contextObjects=[];
-    if(outsideCover.features.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:outsideCover.features}},
+    // Retain continuous exterior surfaces and roads. Stream only buildings
+    // and individual trees, leaving the entire ward and geographic data resident.
+    const streamedRows=outsideCover.features.filter(streamable);
+    const residentRows=outsideCover.features.filter(f=>!streamable(f));
+    if(residentRows.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:residentRows}},
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
     element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
     element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
@@ -97,8 +103,11 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     element.dataset.coverRemoved=String(insideCover.stats.removed+outsideCover.stats.removed);
     element.dataset.coverSkipped=String(insideCover.stats.skipped+outsideCover.stats.skipped);
     const quality=createSceneQuality(T,renderer,sun,[...features,...contextObjects],floors,materials,options.sceneQuality);
+    const stream=createMeshStream(T,world,streamedRows,terrain,materials,groupFor("context"),quality);
     const diagnostics=createDiagnostics(element,renderer);
     const heightRange=sceneHeightRange([...floors,...features,...contextObjects]);
+    heightRange.minY=Math.min(heightRange.minY,stream.minY);
+    heightRange.maxY=Math.max(heightRange.maxY,stream.maxHeight);
     // Include the exact wall height in the conservative vertical envelope.
     heightRange.maxY+=80;
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
@@ -179,6 +188,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             targetY+Math.sin(altitude) * distance, target[1] + Math.cos(angle) * horizontal);
         camera.lookAt(target[0], targetY, target[1]);
         camera.updateProjectionMatrix();
+        const residency=stream.update(camera,target,layers.context!==false,4);
+        for(const key of ["pending","active","resident","total","evictions","builds"])element.dataset["tile"+key[0].toUpperCase()+key.slice(1)]=String(residency[key]);
         const settings=quality.update({metresPerPixel:span/size.height,span,aspect,target,targetY,heightRange,contextVisible:layers.context!==false});
         // Do not reset the drawing buffer during each rotation frame.
         if(sizeChanged||settings.resized)renderer.setSize(size.width,size.height,false);
@@ -195,6 +206,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         labels.update(point=>{const [x,z]=projection.toWorld(point),p=new T.Vector3(x,terrain.sample(x,z)+1,z).project(camera);return [(p.x+1)*size.width/2,(1-p.y)*size.height/2];},span/size.height,layers);
         if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");
         options.onViewChange?.(getView());
+        if(residency.pending)draw();
     }
 
     function draw() {
@@ -299,12 +311,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             return;
         }
 
-        const visible = features.filter(mesh => mesh.parent.visible);
+        // A half-loaded view must not allow a click through a missing exterior
+        // building. Defer the click until the visible tile set is complete.
+        if(stream.pending){draw();return;}
+        const visible = features.filter(mesh => mesh.parent.visible&&mesh.visible);
         // Exterior buildings and ground are visible occluders, not pickable
         // issue assets. Do not click through them to hidden ward geometry.
-        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible)], false)
+        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible&&mesh.visible),...stream.activeMeshes().filter(mesh=>mesh.parent.visible&&mesh.visible)], false)
             .find(candidate=>layers.context!==false||insideDisplayWard(world,projection.toGeo([candidate.point.x,candidate.point.z])));
-        if (hit && !nonReportableObjects.has(hit.object) && insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z]))) {
+        if (hit && !nonReportableObjects.has(hit.object) && !hit.object.userData.streamedContext && insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z]))) {
             selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
         }
     }
@@ -417,7 +432,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         try { render(); }
         catch (error) {
             disposed = true;
-            observer.disconnect();labels.dispose();
+            observer.disconnect();labels.dispose();cancelAnimationFrame(frame);stream.dispose();
             scene.traverse(object => {
                 if(object.isInstancedMesh){object.dispose();for(const g of Object.values(object.userData.lodGeometries||{}))g.dispose();}
                 object.geometry?.dispose();
@@ -462,7 +477,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             disposed = true;
             observer.disconnect();labels.dispose();
             cancelAnimationFrame(frame);
-            clearMarkers();
+            clearMarkers();stream.dispose();
             const geometries = new Set(), usedMaterials = new Set();
             scene.traverse(object => {
                 if(object.isInstancedMesh){object.dispose();for(const g of Object.values(object.userData.lodGeometries||{}))geometries.add(g);}
