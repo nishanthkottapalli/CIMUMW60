@@ -118,3 +118,5 @@ See [geography/README.md](geography/README.md) for the independently versioned g
 ### Renderer stability hotfix (v0.6.2.1)
 
 The Leaflet Canvas context owns dependent paths. Dispose those paths before removing the renderer and map, preventing scheduled redraws from accessing a deleted canvas context during 2D/3D switches. The reporting fallback uses the same ordering. Browser qualification remains required before deployment.
+
+The teardown-order-only candidate still failed CI with clearRect. Regional context now uses a shared SVG renderer in both 2D paths; no Canvas context is created by Leaflet. This deliberately prioritises stable fallback over Canvas throughput. Three.js remains primary.

@@ -135,8 +135,9 @@ try{
         assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
-        assert.ok(await page.locator("#map .leaflet-ward-context-pane canvas").count()>0);
-        // A pending Canvas redraw must not survive switching renderer.
+        assert.ok(await page.locator("#map .leaflet-ward-context-pane svg path").count()>0);
+        assert.equal(await page.locator("#map .leaflet-ward-context-pane canvas").count(),0);
+        // Exercise SVG redraw and disposal before switching renderer.
         await page.locator("#map-zoom-in").click();
         await page.locator("#fit").click();
         await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});

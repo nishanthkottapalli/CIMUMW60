@@ -96,9 +96,10 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     const ordered=["landuse","water","road","footpath","barrier","building","tree","poi"];
     const contextRows=(world?.contextFeatures||[]).filter(f=>f.properties.tags?.kind!=="road_label").slice().sort((a,b)=>ordered.indexOf(a.properties.layer)-ordered.indexOf(b.properties.layer));
     if(contextRows.length){
-        // One batched Canvas renderer for the surrounding city avoids thousands
-        // of SVG DOM nodes on tablets while retaining normal 2D ward picking.
-        const renderer=contextRenderer=L.canvas({pane:"ward-context",padding:.25});
+        // Use SVG for the 2D fallback. The pinned Leaflet Canvas renderer
+        // schedules redraws during teardown; it failed browser qualification.
+        // Context geometry is read-only and shares one renderer.
+        const renderer=contextRenderer=L.svg({pane:"ward-context",padding:.25});
         L.geoJSON(contextRows,{pane:"ward-context",renderer,interactive:false,
             style:f=>{const layer=f.properties.layer,colour=layer==="landuse"&&isVegetation(f)?"#527760":contextColours[layer]||"#83949b";return {color:colour,weight:layer==="road"?Math.max(2,Math.min(6,width(f.properties.tags)*.45)):layer==="tree"?2:1,fillColor:colour,fillOpacity:layer==="building"?.85:1,opacity:1};},
             pointToLayer:(f,p)=>{const layer=f.properties.layer,colour=contextColours[layer]||"#83949b";return L.circleMarker(p,{renderer,pane:"ward-context",radius:layer==="tree"?3:2,color:colour,fillColor:colour,fillOpacity:.85,weight:1,interactive:false});}
@@ -238,9 +239,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
             disposed = true;
             resizeObserver.disconnect();labels?.dispose();
             map.stop();
-            // Leaflet 1.9.4 may remove the Canvas renderer before its paths.
-            // Removing paths after that queues a redraw on a destroyed context.
-            // Detach paths first, then cancel the renderer's pending redraw.
+            // Detach dependent paths before removing their renderer.
             groups.get("context")?.clearLayers();
             if (contextRenderer && map.hasLayer(contextRenderer)) map.removeLayer(contextRenderer);
             contextRenderer = null;
