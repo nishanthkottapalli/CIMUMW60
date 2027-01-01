@@ -11,7 +11,9 @@ import xml.etree.ElementTree as ET
 TAGS = {
     "highway", "building", "building:part", "building:levels", "height",
     "width", "lanes", "landuse", "leisure", "natural", "waterway",
-    "barrier", "amenity", "shop", "area", "type", "name",
+    "barrier", "amenity", "shop", "area", "type", "name", "name:en", "alt_name", "official_name", "loc_name",
+    "tourism", "historic", "public_transport", "railway", "place", "leaf_type", "leaf_cycle", "species",
+    "species:en", "genus", "diameter_crown", "circumference", "ref", "surface",
 }
 
 

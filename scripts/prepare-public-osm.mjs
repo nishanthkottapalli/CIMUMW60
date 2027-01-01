@@ -13,9 +13,9 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
-    BOUNDARY_URL, SOURCE_REVISION, OSM_ENDPOINT, publishedBoundary
+    BOUNDARY_URL, SOURCE_REVISION, OSM_ENDPOINT, CONTEXT_METRES, publishedBoundary
 } from "../src/public-geography.mjs";
-import { buffered, extractWard, world } from "../src/geography.mjs";
+import { buffered, extractWard, worldFromExtent, world, lines } from "../src/geography.mjs";
 import { fetchTileSnapshot } from "./fetch-map-tiles.mjs";
 
 const directory = "build/public-geography";
@@ -50,7 +50,7 @@ async function readJSON(url, options = {}, maxBytes = MAX_BYTES) {
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function measure(osm, boundary) {
+function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_METRES)) {
     const parsed = world({ boundary, osm });
     const roads = parsed.vectors.features.filter(f => f.properties.layer === "road").length;
     const buildings = parsed.vectors.features.filter(f =>
@@ -60,27 +60,47 @@ function measure(osm, boundary) {
     if (roads < 10 || buildings < 10) {
         throw Error("Missing or implausibly small road/building vector coverage");
     }
-    return { parsed, roads, buildings };
+    const all=worldFromExtent(osm,extent).vectors.features;
+    const coverage={
+        road_vectors:all.filter(f=>f.properties.layer==="road"&&lines(f.geometry).length).length,
+        named_roads:all.filter(f=>f.properties.layer==="road"&&lines(f.geometry).length&&(f.properties.tags.name||f.properties.tags["name:en"])).length,
+        tree_points:all.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length,
+        tree_rows:all.filter(f=>f.properties.layer==="tree"&&lines(f.geometry).length).length,
+        vegetation_areas:all.filter(f=>f.properties.layer==="landuse"&&["wood","scrub","grassland","wetland","forest","grass","park","garden","village_green"].some(v=>Object.values(f.properties.tags).includes(v))).length,
+        named_landmarks:all.filter(f=>["poi","landuse","building"].includes(f.properties.layer)&&(f.properties.tags.name||f.properties.tags["name:en"])).length
+    };
+    return { parsed, roads, buildings, coverage };
 }
 
-function roadBuildingQuery(extent) {
-    const [west, south, east, north] = extent;
-    const box = [south, west, north, east].join(",");
-    const selectors = ["highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier"];
-    const terms = selectors.flatMap(tag => [
-        'way["' + tag + '"](' + box + ");",
-        'relation["type"="multipolygon"]["' + tag + '"](' + box + ");"
-    ]);
-    terms.push('node["natural"="tree"](' + box + ");");
-    return "[out:json][timeout:45];(" + terms.join("") + ");(._;>;);out body;";
+function roadBuildingQuery(extent,mode="all") {
+    const [west,south,east,north]=extent,box=[south,west,north,east].join(",");
+    const core=["highway","building","building:part","waterway","barrier"];
+    const green=["landuse","leisure","natural","amenity","shop","tourism","historic","public_transport","railway","place"];
+    const selectors=mode==="core"?core:mode==="detail"?green:[...core,...green];
+    const terms=selectors.flatMap(tag=>['way["'+tag+'"]('+box+');','relation["type"="multipolygon"]["'+tag+'"]('+box+');']);
+    if(mode!=="core"){
+        terms.push('node["natural"="tree"]('+box+');');
+        for(const tag of ["amenity","shop","tourism","historic","public_transport","railway","place","leisure"]){
+            terms.push('node["'+tag+'"]["name"]('+box+');');
+        }
+    }
+    return "[out:json][timeout:45];("+terms.join("")+");(._;>;);out body;";
 }
-
-async function overpass(extent) {
-    const url = new URL(OSM_ENDPOINT);
-    url.searchParams.set("data", roadBuildingQuery(extent));
-    return readJSON(url, {
-        headers: { "User-Agent": "CIMUMW60/0.4.0 (+https://github.com/nishanthkottapalli/CIMUMW60)" }
-    });
+async function overpass(extent,mode="all") {
+    const url=new URL(OSM_ENDPOINT);url.searchParams.set("data",roadBuildingQuery(extent,mode));
+    const data=await readJSON(url,{headers:{"User-Agent":"CIMUMW60/0.5.7 (+https://github.com/nishanthkottapalli/CIMUMW60)"}});
+    if(data.remark||!Array.isArray(data.elements))throw Error("Incomplete Overpass response");
+    return data;
+}
+function mergeRaw(a,b){
+    const elements=new Map();
+    for(const item of [...a.elements,...b.elements]){
+        const key=item.type+"/"+item.id,previous=elements.get(key);
+        elements.set(key,previous?{...previous,...item,tags:{...previous.tags,...item.tags}}:item);
+    }
+    // Preserve the older source timestamp when combining two queries.
+    const timestamps=[a.osm3s?.timestamp_osm_base,b.osm3s?.timestamp_osm_base].filter(Boolean).sort();
+    return {version:.6,generator:"CIMUMW60 bounded OSM queries",osm3s:{timestamp_osm_base:timestamps[0]||null},elements:[...elements.values()]};
 }
 
 async function reusePrevious(boundary) {
@@ -95,7 +115,7 @@ async function reusePrevious(boundary) {
         throw Error("Previous snapshot checksum mismatch");
     }
     measure(osm, boundary);
-    return { osm, source: manifest.source, reused: true };
+    return { osm, source: manifest.source, reused: true, extent:manifest.bbox, previousPreparedAt:manifest.prepared_at, acquisition:"reused" };
 }
 
 async function fromExtract(extent) {
@@ -140,7 +160,7 @@ async function fromExtract(extent) {
 
         const raw = await fs.readFile(json);
         if (raw.length > MAX_BYTES) throw Error("Ward extract exceeds JSON size limit");
-        return { osm: JSON.parse(raw), source: extractURL, reused: false };
+        return { osm: JSON.parse(raw), source: extractURL, reused: false, extent, acquisition:"regional-extract" };
     } finally {
         await fs.rm(temporary, { recursive: true, force: true });
     }
@@ -148,47 +168,52 @@ async function fromExtract(extent) {
 
 await fs.mkdir("build", { recursive: true });
 const boundary = publishedBoundary(await readJSON(BOUNDARY_URL));
-const extent = buffered(extractWard(boundary));
+const extent = buffered(extractWard(boundary),CONTEXT_METRES);
 
 // This file is for browser qualification only. It is not in the Pages allowlist.
 await fs.writeFile(sourceFixture, JSON.stringify(boundary));
 console.log("Verified published Ward 60, source revision " + SOURCE_REVISION);
 console.log("Public extent: " + extent.join(", "));
 
-let acquired = null;
-try {
-    const osm = await overpass(extent);
-    measure(osm, boundary);
-    acquired = { osm, source: OSM_ENDPOINT, reused: false };
-} catch (error) {
-    console.warn("Live Overpass unavailable: " + error.message);
-}
-
-if (!acquired) {
-    try {
-        acquired = await reusePrevious(boundary);
-        console.log("Reusing the last verified public ODbL snapshot");
-    } catch (error) {
-        console.warn("No reusable snapshot: " + error.message);
+let acquired=null,detail=null;
+try{
+    const osm=await overpass(extent);
+    measure(osm,boundary,extent);
+    acquired={osm,source:OSM_ENDPOINT,reused:false,extent,acquisition:"overpass"};
+}catch(error){
+    console.warn("Live Overpass unavailable: "+error.message);
+    // Smaller independent requests avoid a building query starving tree/landmark data.
+    const results=await Promise.allSettled([overpass(extent,"core"),overpass(extent,"detail")]);
+    if(results[1].status==="fulfilled")detail=results[1].value;
+    if(results[0].status==="fulfilled"&&detail){
+        try{
+            const osm=mergeRaw(results[0].value,detail);measure(osm,boundary,extent);
+            acquired={osm,source:OSM_ENDPOINT,reused:false,extent,acquisition:"overpass-split"};
+        }catch(error){console.warn("Split query incomplete: "+error.message);}
     }
 }
-if (!acquired) {
-    try {
-        acquired = await fetchTileSnapshot(extent);
-        measure(acquired.osm, boundary);
-        console.log("Acquired real OSM-derived OpenFreeMap display vectors");
-    } catch (error) {
-        acquired = null;
-        console.warn("Vector tile source unavailable: " + error.message);
-    }
+// Prefer a real raw regional extract over vector tiles or stale releases.
+if(!acquired){
+    try{
+        console.log("Preparing current raw regional OSM extract");
+        const candidate=await fromExtract(extent);measure(candidate.osm,boundary,extent);acquired=candidate;
+    }catch(error){console.warn("Regional extract unavailable: "+error.message.split("\n")[0]);}
 }
-if (!acquired) {
-    try {
-        console.log("Preparing the ward from the Geofabrik Western Zone extract");
-        acquired = await fromExtract(extent);
-    } catch (error) {
-        console.warn("Regional extract unavailable: " + error.message.split("\n")[0]);
+if(!acquired){
+    let previous=null,tile=null;
+    try{previous=await reusePrevious(boundary);}catch(error){console.warn("No reusable snapshot: "+error.message);}
+    try{tile=await fetchTileSnapshot(extent);measure(tile.osm,boundary,extent);tile.extent=extent;tile.acquisition="vector-tiles";}
+    catch(error){tile=null;console.warn("Vector tile source unavailable: "+error.message);}
+    // Keep raw OSM provenance if available; merge a fresh detail query into raw
+    // fallback only, without claiming full context coverage or freshness.
+    if(previous?.osm.elements&&detail){
+        previous.osm=mergeRaw(previous.osm,detail);
+        previous.acquisition="reused-with-detail";
+        previous.detailTimestamp=detail.osm3s?.timestamp_osm_base||null;
     }
+    // Never replace a richer raw snapshot with a poorer tile-only one.
+    acquired=previous?.osm.elements?previous:(tile||previous);
+    if(acquired)console.warn("DEGRADED COVERAGE: "+acquired.acquisition+"; inspect source counts.");
 }
 if (!acquired) {
     await fs.rm(directory, { recursive: true, force: true });
@@ -198,7 +223,8 @@ if (!acquired) {
 }
 
 const { osm, source, reused } = acquired;
-const { parsed, roads, buildings } = measure(osm, boundary);
+const actualExtent=acquired.extent||extent;
+const { parsed, roads, buildings, coverage } = measure(osm, boundary,actualExtent);
 const content = JSON.stringify(osm);
 if (Buffer.byteLength(content) > MAX_BYTES) throw Error("Public snapshot too large");
 
@@ -212,7 +238,12 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
     attribution: "© OpenStreetMap contributors",
     copyright: "https://www.openstreetmap.org/copyright",
     boundary_revision: SOURCE_REVISION,
-    bbox: extent,
+    bbox: actualExtent,
+    requested_bbox:extent,
+    acquisition:acquired.acquisition,
+    previous_prepared_at:acquired.previousPreparedAt||null,
+    detail_timestamp:acquired.detailTimestamp||null,
+    coverage,
     osm_timestamp: parsed.vectors.timestamp,
     prepared_at: new Date().toISOString(),
     reused,
@@ -225,3 +256,4 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
 }, null, 2) + "\n");
 console.log("REQUIRED WARD SNAPSHOT: " + roads + " road vectors, " +
     buildings + " building footprints, " + parsed.vectors.skipped + " parser skips");
+console.log("GEOGRAPHIC COVERAGE: "+JSON.stringify({acquisition:acquired.acquisition,bbox:actualExtent,...coverage}));

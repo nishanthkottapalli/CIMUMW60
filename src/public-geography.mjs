@@ -20,6 +20,7 @@ export const SOURCE_PAGE =
     "/data/boundaries/mumbai_electoral_2025_pdf";
 export const OSM_ENDPOINT = "https://overpass.private.coffee/api/interpreter";
 export const VINTAGE = "2025-10-03";
+export const CONTEXT_METRES = 300;
 export const GEOGRAPHY_CACHE = "cimumw60-public-geography-v1";
 const MAX_BYTES = 30 * 1024 * 1024;
 const VECTOR_TTL = 7 * 24 * 60 * 60 * 1000;
@@ -223,9 +224,11 @@ export async function loadPublishedSnapshot({ offlineOnly = false, refresh = fal
 
 export function snapshotWorld(snapshot, boundary = null) {
     validateManifest(snapshot.manifest);
-    return requireCoverage(boundary
-        ? world({ boundary, osm: snapshot.osm })
-        : worldFromExtent(snapshot.osm, snapshot.manifest.bbox));
+    const extract=requireCoverage(worldFromExtent(snapshot.osm,snapshot.manifest.bbox));
+    if(!boundary)return extract;
+    const wardWorld=world({boundary,osm:snapshot.osm});
+    return {...wardWorld,vectors:extract.vectors,contextExtent:snapshot.manifest.bbox.slice(),
+        geographyCoverage:snapshot.manifest.coverage||null,boundaryOnly:false};
 }
 
 /** Local field acquisition requires the actual electoral boundary. */
