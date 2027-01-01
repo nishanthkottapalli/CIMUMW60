@@ -1,3 +1,4 @@
+import {roadSpec,footHighway} from "./geometry/road-spec.mjs";
 import {
     coord,
     requireThat
@@ -102,15 +103,16 @@ export function buffered(ward, m = 80) {
 }
 export function query(b) {
     const box = [b[1], b[0], b[3], b[2]].join(",");
-    return "[out:json][timeout:90];(" + ["highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier", "amenity", "shop", "tourism", "public_transport", "railway", "historic", "place"].map(t => 'nwr["' + t + '"](' + box + ');').join("") + ");(._;>;);out body;";
+    return "[out:json][timeout:90];(" + ["highway", "area:highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier", "amenity", "shop", "tourism", "public_transport", "railway", "historic", "place"].map(t => 'nwr["' + t + '"](' + box + ');').join("") + ");(._;>;);out body;";
 }
 function layers(t) {
     if (t.building && t.building !== "no" || t["building:part"]&&t["building:part"]!=="no") return "building";
-    if (t.highway) return ["footway", "path", "pedestrian", "steps", "cycleway"].includes(t.highway) ? "footpath": "road";
+    const highway=t["area:highway"]||t.highway;
+    if(highway&&!["proposed","abandoned","razed","no"].includes(highway))return footHighway(highway)?"footpath":"road";
     if (t.natural === "water" || t.waterway) return "water";
     if (["tree","tree_row"].includes(t.natural)) return "tree";
     if (t.barrier) return "barrier";
-    if (t.landuse || t.leisure || ["wood","scrub","grassland","wetland","heath"].includes(t.natural)) return "landuse";
+    if (t.landuse || t.leisure || ["wood","scrub","grassland","wetland","heath","mangrove"].includes(t.natural)||t.wetland==="mangrove") return "landuse";
     if (t.amenity || t.shop || t.tourism || t.historic || t.public_transport || t.railway === "station" || t.railway === "halt" || t.place) return "poi";
     return null;
 }
@@ -246,7 +248,7 @@ export function parseOSM(raw, ward) {
     for (const e of ws.values()) if (layers(e.tags || {}) && !consumed.has(e.id)) attempt(e, () => {
         const r = coords(e.nodes);
         requireThat(r.length >= 2, "Short way");
-        const l = layers(e.tags), closed = e.nodes.length >= 4 && e.nodes[0] === e.nodes.at(- 1), polygon = closed && (["building", "landuse", "water"].includes(l) || e.tags.area === "yes");
+        const l = layers(e.tags), closed = e.nodes.length >= 4 && e.nodes[0] === e.nodes.at(- 1), polygon = closed && (["building", "landuse", "water"].includes(l) || e.tags.area === "yes" || !!e.tags["area:highway"]);
         add(e, polygon ? {
             type: "Polygon", coordinates: [ring(r)]
         }: {
@@ -387,7 +389,4 @@ export function height(t) {
         source: "estimated default"
     };
 }
-export function width(t) {
-    const w = Number(t.width), n = Number(t.lanes);
-    return w > 0 && w < 60 ? w: n > 0 && n < 20 ? n * 3: layers(t) === "footpath" ? 1.8: ({motorway:12,trunk:11,primary:10,secondary:8,tertiary:7,residential:5.5,service:3.5,living_street:4,track:3}[t.highway]||5.5);
-}
+export function width(t) { return roadSpec(t).width; }

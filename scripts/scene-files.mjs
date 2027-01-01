@@ -6,6 +6,7 @@ export const SCENE_MODULES=[
     "src/geometry/elevation.mjs",
     "src/geometry/shapes.mjs",
     "src/geometry/roads.mjs",
+    "src/geometry/road-spec.mjs",
     "src/geometry/buildings.mjs",
     "src/geometry/building-spec.mjs",
     "src/geometry/building-roofs.mjs",
