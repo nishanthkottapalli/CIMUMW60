@@ -11,7 +11,7 @@ export const COLOURS = {
 };
 
 export const LAYERS = [
-    { id: "boundary", label: "Ward boundary", colour: "#444446" },
+    { id: "boundary", label: "Ward 60 boundary", colour: "#16c8b9" },
     { id: "road", label: "Roads", colour: COLOURS.road },
     { id: "footpath", label: "Footpaths", colour: COLOURS.footpath },
     { id: "building", label: "Buildings", colour: COLOURS.building },

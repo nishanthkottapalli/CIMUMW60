@@ -73,8 +73,8 @@
         $("category-selection").textContent = item.name;
         $("photo-controls").hidden = !item.media;
         $("photo-policy").textContent = item.media
-            ? "Optional photograph of the condition. Crop and mask identifying details."
-            : "Location and description only. Do not photograph people or confront anyone.";
+            ? "Optional photo · redact identifying details."
+            : "Text only. Do not photograph or confront people.";
         if (!item.media) removePhoto();
         if (evaluation) {
             $("training-choice").hidden = !item.media;
@@ -106,8 +106,8 @@
                 const use=document.createElementNS("http://www.w3.org/2000/svg","use");
                 use.setAttribute("href","#"+item.id);svg.append(use);
                 const name=document.createElement("strong");name.textContent=item.name;
-                const description=document.createElement("small");description.textContent=CATEGORY_HELP[item.id]||"";
-                button.append(svg,name,description);
+                button.title=CATEGORY_HELP[item.id]||item.name;
+                button.append(svg,name);
                 button.setAttribute("aria-pressed","false");
                 button.onclick = () => selectCategory(item);
                 row.append(button);
@@ -335,7 +335,7 @@
                 map.getPane("report-"+id).style.zIndex=String(z);
             }
             map.attributionControl.addAttribution("Approximate electoral geography");
-            map.on("click",event=>{if(!busy&&!pending)setLocation(event.latlng.lat,event.latlng.lng);});
+            map.on("click",event=>{if(!busy&&!pending&&withinWard([event.latlng.lng,event.latlng.lat]))setLocation(event.latlng.lat,event.latlng.lng);});
             mapObserver=new ResizeObserver(()=>map?.invalidateSize({pan:false,debounceMoveend:true}));
             mapObserver.observe($("map"));
             // On Pages the boundary and vector snapshot are independent. Never
@@ -350,13 +350,14 @@
                 wardFeature=boundary;
                 boundaryLayer=L.geoJSON(boundary,{
                     pane:"report-boundary",interactive:false,
-                    style:{color:"#087d79",weight:3,dashArray:"7 5",fillOpacity:0}
+                    style:{color:"#16c8b9",weight:4,fillColor:"#dededf",fillOpacity:.15,className:"ward-outline"}
                 }).addTo(map);
             }
             if(result){
                 try{
-                    const world=result.geo.snapshotWorld(result.snapshot,boundary?{type:"FeatureCollection",features:[boundary]}:null);
-                    drawVectors(world);
+                    const {wardDisplayWorld}=await import("./src/ward-display.mjs");
+                    const world=await wardDisplayWorld(result.geo.snapshotWorld(result.snapshot,boundary?{type:"FeatureCollection",features:[boundary]}:null));
+                    if(world)drawVectors(world);
                 }catch{}
             }
             fitMap();
@@ -408,7 +409,7 @@
                 if (match) selectCategory(match);
             }
             $("service-status").textContent = evaluation ?
-                "Supervised evaluation · download a report and share it privately with an authorised coordinator." : config.accepting ?
+                "Evaluation · download and share privately." : config.accepting ?
                 "Anonymous reporting is open." : "Reporting is temporarily closed.";
         } catch(error) {$("service-status").textContent = error.message;}
         sync();

@@ -3,6 +3,7 @@
  * field observation controllers and the private MLOps exchange.
  */
 import { leafletMap, threeMap } from "./maps.mjs";
+import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
@@ -86,7 +87,8 @@ function renderLayers() {
         swatch.setAttribute("aria-hidden", "true");
         const checkbox = node("input");
         checkbox.type = "checkbox";
-        checkbox.checked = state.layers[layer.id] !== false;
+        checkbox.checked = layer.id === "boundary" || state.layers[layer.id] !== false;
+        checkbox.disabled = layer.id === "boundary";
         checkbox.dataset.mapLayer = layer.id;
         checkbox.addEventListener("change", () => {
             state.layers[layer.id] = checkbox.checked;
@@ -111,6 +113,7 @@ function clearSelection() {
 }
 
 function selectPoint(point, feature) {
+    if (!insideDisplayWard(state.world, point)) return;
     state.selection = point;
     state.selectedFeature = feature || null;
     state.map?.setSelection(point);
@@ -201,14 +204,14 @@ async function renderMap(preserveView = false) {
 function describeMap() {
     if (state.world && !state.world.boundaryOnly) {
         $("geo-label").textContent = state.world.ward
-            ? "Ward 60 · 3 Oct 2025 electoral boundary · OSM vectors"
+            ? "Ward 60 · approximate 2025 electoral boundary · OSM vectors"
             : "Ward 60 area · real OSM vectors · electoral outline unavailable";
         status(state.world.ward ? "Map ready" : "Map ready · outline unavailable");
     } else if (state.world?.ward) {
         $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
         status("Vector data unavailable — retry");
     } else {
-        $("geo-label").textContent = "Ward outline and vectors unavailable · retry map data";
+        $("geo-label").textContent = "Ward outline unavailable · retry map data";
         status("Map data unavailable — retry");
     }
 }
@@ -226,52 +229,25 @@ async function loadMap() {
         }
         status("Loading real roads and buildings", true);
 
-        // Start the two downloads concurrently. A missing boundary must not
-        // block the bundled OSM vectors, or falsely turn a rectangle into a ward.
-        const boundaryTask = state.boundary
-            ? Promise.resolve(state.boundary)
-            : loadPublishedBoundary({ offlineOnly }).catch(() => null);
-        const snapshotTask = loadPublishedSnapshot({ offlineOnly, refresh: true })
-            .catch(error => { console.warn("OSM acquisition:", error.message); return null; });
-
-        const snapshot = await snapshotTask;
-        if (snapshot) {
-            state.snapshot = snapshot;
-            state.world = snapshotWorld(snapshot, state.boundary);
-            state.needsBoundary = !state.world.ward;
-            await renderMap(true);
-            if (!state.boundary) state.map.fit();
-            $("geo-label").textContent = state.world.ward
-                ? "Ward 60 · OSM vectors"
-                : "Ward 60 area · OSM vectors · checking electoral outline";
-            status(state.boundary ? "Preparing map controls" : "Roads and buildings ready · checking ward outline", true);
-            renderLayers();
-            renderData();
-            searchPlaces();
-            // Pan and zoom remain available while the outline loads; mode
-            // switches wait for this load operation to settle.
-            updateControls();
+        // Load both sources concurrently but never render an unclipped extract.
+        const [boundary,snapshot]=await Promise.all([
+            state.boundary ? Promise.resolve(state.boundary) : loadPublishedBoundary({offlineOnly}).catch(()=>null),
+            loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;})
+        ]);
+        state.boundary=boundary;
+        state.snapshot=snapshot;
+        state.needsBoundary=!boundary;
+        state.world=boundary?boundaryWorld(boundary):null;
+        state.fallbackReason="";
+        if(boundary){
+            try{
+                const raw=snapshot?snapshotWorld(snapshot,boundary):buildWorld(await loadPublishedVectors(boundary,{offlineOnly}));
+                state.world=await wardDisplayWorld(raw);
+            }catch(error){console.warn("Ward display:",error.message);}
         }
-
-        const boundary = await boundaryTask;
-        // A retry/mode switch can happen while the outline is loading. Keep
-        // the current mode and view; only replace the geographic overlay.
-        if (boundary) {
-            state.boundary = boundary;
-            state.needsBoundary = false;
-            if (state.snapshot) {
-                state.world = snapshotWorld(state.snapshot, boundary);
-            } else {
-                state.world = boundaryWorld(boundary);
-                try {
-                    const geography = await loadPublishedVectors(boundary, { offlineOnly });
-                    state.world = buildWorld(geography);
-                } catch {}
-            }
-            await renderMap(!!snapshot);
-        } else {
-            state.needsBoundary = true;
-        }
+        if(state.selection&&!insideDisplayWard(state.world,state.selection))clearSelection();
+        state.mode="2d";
+        await renderMap(false);
         // The 2D renderer is a temporary loading view, not the user's default.
         // Start the 3D engine once the real OSM vectors are validated.
         if (state.world && !state.world.boundaryOnly &&
@@ -281,7 +257,7 @@ async function loadMap() {
             await renderMap(false);
         } else if (!state.world || state.world.boundaryOnly) {
             state.mode = "2d";
-            state.fallbackReason = "3D requires road and building data. Showing available 2D geography; retry map data to load 3D.";
+            state.fallbackReason = state.world?.ward ? "3D requires road and building data. Retry map data." : "Ward outline unavailable. Map hidden until verified.";
         }
         if (state.mode === "3d" && state.preferredMode === "2d") {
             state.mode = "2d";
@@ -380,7 +356,7 @@ function focusHotspot(id) {
 }
 
 function renderHotspotPins() {
-    state.map?.setIssues(state.hotspots.map(item=>({
+    state.map?.setIssues(state.hotspots.filter(item=>insideDisplayWard(state.world,item.location)).map(item=>({
         ...item,category:"HOTSPOT",label:item.count+" open cases"
     })),focusHotspot);
 }
@@ -431,7 +407,7 @@ function renderCategories() {
     const groups = [...new Set(TAXONOMY.map(item => item.group))];
     for (const group of groups) {
         const matches = TAXONOMY.filter(item => item.group === group &&
-            (item.name + " " + item.id).toLowerCase().includes(query));
+            (item.name + " " + item.id + " " + CATEGORY_HELP[item.id]).toLowerCase().includes(query));
         if (!matches.length) continue;
         const section = node("section", undefined, "category-group");
         section.append(node("h2", group));
@@ -446,9 +422,8 @@ function renderCategories() {
             const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
             use.setAttribute("href", "./assets/category-icons.svg#" + category.id);
             icon.append(use);
-            article.append(icon, node("strong", category.name), node("span", CATEGORY_HELP[category.id], "category-description"), node("span", TEXT_ONLY.has(category.id)
-                ? "Location and description only"
-                : "Optional reviewed photo", "category-hint"));
+            article.title = CATEGORY_HELP[category.id];
+            article.append(icon, node("strong", category.name));
             article.onclick = () => openReport(category);
             section.append(article);
         }
