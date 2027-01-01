@@ -6,6 +6,7 @@
     let preview = null, previewURL = null, editVersion = 0;
     let map = null, marker = null, boundaryLayer = null, wardFeature = null;
     let vectorLayer = null, vectorBounds = null, namedPlaces = [], mapLoading = false;
+    let contextRenderer = null;
     let mapObserver = null;
     let requestedCategory = null, sharedPicker = null, sharedLoading = false;
     let selectionSource = "Selected point", selectionAccuracy = null;
@@ -177,15 +178,24 @@
         else map.setView([19.141,72.825],15.5,{animate:false});
     }
 
-    function drawVectors(world) {
+    function disposeVectors() {
+        // Remove dependent paths before their Leaflet Canvas renderer.
+        vectorLayer?.clearLayers();
         vectorLayer?.remove();
+        if (contextRenderer && map?.hasLayer(contextRenderer)) map.removeLayer(contextRenderer);
+        contextRenderer = null;
+        vectorLayer = null;
+    }
+
+    function drawVectors(world) {
+        disposeVectors();
         vectorLayer=L.layerGroup().addTo(map);
         // OSM nodes with highway/building tags are not street centre lines or
         // footprints. Suppress them instead of creating Leaflet image markers.
         const features=world.vectors.features;
         if(world.contextGround)L.geoJSON({type:"Feature",properties:{},geometry:world.contextGround},{pane:"report-context",interactive:false,style:{stroke:false,fillColor:"#63727c",fillOpacity:1}}).addTo(vectorLayer);
         const contextColours={building:"#a1adb2",road:"#bdc8cc",footpath:"#8da0a8",water:"#476a82",landuse:"#788780",tree:"#4c805c",poi:"#9baeb6"};
-        if(world.contextFeatures?.length){const renderer=L.canvas({pane:"report-context"});L.geoJSON(world.contextFeatures.filter(f=>f.properties.tags?.kind!=="road_label"),{renderer,pane:"report-context",interactive:false,style:f=>({color:contextColours[f.properties.layer]||"#83949b",weight:f.properties.layer==="road"?3:1,fillOpacity:.85}),pointToLayer:(f,p)=>L.circleMarker(p,{renderer,pane:"report-context",radius:3,color:contextColours[f.properties.layer]||"#83949b",interactive:false})}).addTo(vectorLayer);}
+        if(world.contextFeatures?.length){const renderer=contextRenderer=L.svg({pane:"report-context"});L.geoJSON(world.contextFeatures.filter(f=>f.properties.tags?.kind!=="road_label"),{renderer,pane:"report-context",interactive:false,style:f=>({color:contextColours[f.properties.layer]||"#83949b",weight:f.properties.layer==="road"?3:1,fillOpacity:.85}),pointToLayer:(f,p)=>L.circleMarker(p,{renderer,pane:"report-context",radius:3,color:contextColours[f.properties.layer]||"#83949b",interactive:false})}).addTo(vectorLayer);}
         const lines=feature=>["LineString","MultiLineString"].includes(feature.geometry.type);
         const polygons=feature=>["Polygon","MultiPolygon"].includes(feature.geometry.type);
         const buckets=[
@@ -286,7 +296,7 @@
             const source=evaluation?"./src/report-picker.mjs":
                 "https://nishanthkottapalli.github.io/CIMUMW60/src/report-picker.mjs";
             const {createReportPicker}=await import(source);
-            if(map){mapObserver?.disconnect();map.remove();map=null;marker=null;}
+            if(map){mapObserver?.disconnect();disposeVectors();map.remove();map=null;marker=null;}
             sharedPicker=createReportPicker({
                 onSelect:point=>setLocation(point[1],point[0]),
                 onBoundary:boundary=>{
@@ -328,7 +338,7 @@
         $("place-results").replaceChildren();
         $("map").dataset.vectorCount="0";
         try {
-            if (map) {mapObserver?.disconnect();map.remove();}
+            if (map) {mapObserver?.disconnect();disposeVectors();map.remove();}
             map=null;marker=null;boundaryLayer=null;vectorLayer=null;vectorBounds=null;wardFeature=null;namedPlaces=[];
             sync();
             map = L.map("map",{

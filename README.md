@@ -114,3 +114,9 @@ See [geography/README.md](geography/README.md) for the independently versioned g
 - Exterior features include muted extruded buildings, roads, footpaths, vegetation, water and place labels on a neutral cartographic surface. Exterior detail is clipped to the available context extent, with no duplicate regional surfaces over the core snapshot. Tile-derived IDs are display-only. The ground is a map surface, not a survey of land or terrain.
 - Both renderers retain the precise approximate electoral polygon, holographic wall / outline and ward-only selection. Visible context meshes do not allow click-through reporting. If regional acquisition is unavailable, display local context instead. No raw civic evidence, private locations or report schemas change.
 - A separate regional snapshot file is available at data/mumbai-context.json; successful verified snapshots can be cached offline. Source acquisition and fallback status are recorded in CI. No fabricated geography is introduced.
+
+### Renderer stability hotfix (v0.6.2.1)
+
+The Leaflet Canvas context owns dependent paths. Dispose those paths before removing the renderer and map, preventing scheduled redraws from accessing a deleted canvas context during 2D/3D switches. The reporting fallback uses the same ordering. Browser qualification remains required before deployment.
+
+The teardown-order-only candidate still failed CI with clearRect. Regional context now uses a shared SVG renderer in both 2D paths; no Canvas context is created by Leaflet. This deliberately prioritises stable fallback over Canvas throughput. Three.js remains primary.
