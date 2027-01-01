@@ -61,6 +61,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         $("report-mode2d").disabled=busy||!renderer;
         $("report-scene-style").disabled=busy||mode!=="3d";
         $("report-scene-attribution").textContent=[world?.sceneAssets?.terrain?.source.attribution,world?.sceneAssets?.imagery?.source.attribution].filter(Boolean).join(" · ");
+        $("report-scene-status").textContent=!busy&&mode==="3d"?[(element.dataset.terrain==="reviewed-ground"?"Reviewed terrain":"Flat ground"),(element.dataset.imagery==="reviewed"?"Reviewed satellite colour":"Illustrative materials")].join(" · "):"";
         $("report-mode3d").setAttribute("aria-pressed",String(mode==="3d"));
         $("report-mode2d").setAttribute("aria-pressed",String(mode==="2d"));
         $("report-engine").textContent=busy?"Opening map…":renderer?.label||"Map unavailable";
