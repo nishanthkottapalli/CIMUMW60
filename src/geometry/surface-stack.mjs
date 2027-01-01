@@ -30,6 +30,46 @@ const unionChunked=(boolean,polygons)=>{
     return chunks.length===1?chunks[0]:boolean.union(...chunks);
 };
 function mapPolygons(polygons,fn){return polygons.map(p=>p.map(r=>r.map(fn)));}
+
+// Floating-point boolean operations can leave zero-area slivers and
+// nanometre-scale collinear backtracking spikes. Clean only these numerical
+// artefacts in metre space; this is NOT geographic generalisation.
+const RING_EPSILON_M=1e-6;
+const MIN_RING_AREA_M2=1e-7;
+function cleanRing(ring){
+    const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const rows=[];
+    for(const p of ring.slice(0,-1)){
+        if(!rows.length||distance(rows.at(-1),p)>RING_EPSILON_M)rows.push(p);
+    }
+    if(rows.length>1&&distance(rows[0],rows.at(-1))<=RING_EPSILON_M)rows.pop();
+    let changed=true;
+    while(changed&&rows.length>=3){
+        changed=false;
+        for(let i=0;i<rows.length;i++){
+            const a=rows[(i+rows.length-1)%rows.length],b=rows[i],c=rows[(i+1)%rows.length];
+            const dx=c[0]-a[0],dy=c[1]-a[1],length=Math.hypot(dx,dy);
+            // Collinear backtracks may extend beyond the segment. Removing
+            // the middle vertex cancels the zero-area spike.
+            if(length<=RING_EPSILON_M||
+                Math.abs(dx*(b[1]-a[1])-dy*(b[0]-a[0]))/length<=RING_EPSILON_M){
+                rows.splice(i,1);changed=true;break;
+            }
+        }
+    }
+    if(rows.length<3)return null;
+    rows.push(rows[0].slice());
+    return area([[rows]])>MIN_RING_AREA_M2?rows:null;
+}
+export function cleanSurfacePolygons(polygons){
+    const result=[];
+    for(const polygon of polygons){
+        const outer=cleanRing(polygon[0]);if(!outer)continue;
+        result.push([outer,...polygon.slice(1).map(cleanRing).filter(Boolean)]);
+    }
+    return result;
+}
+
 function subtractCover(boolean,original,blockers){
     if(!blockers.length)return original;
     // Union of adjacent clipped tiles can be numerically ill-conditioned.
@@ -66,7 +106,7 @@ export function composeLandCover(features,projection,boolean){
             const blockers=index.query(row.feature.geometry)
                 .filter(other=>records.get(other).rank<records.get(row.feature).rank&&accepted.has(other))
                 .map(other=>accepted.get(other));
-            if(blockers.length)polygons=subtractCover(boolean,original,blockers);
+            if(blockers.length)polygons=cleanSurfacePolygons(subtractCover(boolean,original,blockers));
             const remaining=area(polygons);
             if(!polygons.length||remaining<=1e-8){removed++;continue;}
             if(remaining<row.area-1e-6)trimmed++;

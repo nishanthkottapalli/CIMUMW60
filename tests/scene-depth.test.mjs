@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import polygonClipping from "polygon-clipping";
 import {projection,parts} from "../src/geography.mjs";
-import {composeLandCover} from "../src/geometry/surface-stack.mjs";
+import {composeLandCover,cleanSurfacePolygons} from "../src/geometry/surface-stack.mjs";
 import {cameraDepthRange,depthStyle,roadMaterial} from "../src/scene/depth-policy.mjs";
 import {polygonArea} from "../src/spatial/view-statistics.mjs";
 const project=projection([72.825,19.141]);
@@ -62,4 +62,19 @@ test("sequential subtraction preserves coverage if union of adjacent masks fails
     const result=composeLandCover(rows,project,engine);
     assert.equal(result.stats.skipped,0);
     assert.ok(Math.abs(result.features.reduce((sum,f)=>sum+polygonArea(parts(f.geometry),project.toWorld),0)-10000)<1e-4);
+});
+
+test("numerical slivers and collinear backtracking spikes do not invalidate surface rings",()=>{
+    const rectangle=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+    // The hole has a spur along its first horizontal edge, as observed
+    // in the real vector-tile subtraction output.
+    const hole=[[2,2],[4,2],[6,2+1e-9],[3,2],[3,5],[2,5],[2,2]];
+    const sliver=[[20,0],[20,1e-10],[20,10],[20,0]];
+    const result=cleanSurfacePolygons([[rectangle,hole],[sliver]]);
+    assert.equal(result.length,1);
+    assert.equal(result[0].length,2);
+    assert.ok(result[0][1].length< hole.length);
+    const h=result[0][1];
+    for(let i=1;i<h.length;i++)assert.notDeepEqual(h[i],h[i-1]);
+    assert.deepEqual(h[0],h.at(-1));
 });
