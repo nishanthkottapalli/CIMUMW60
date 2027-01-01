@@ -51,3 +51,15 @@ test("road strata separate all casings and surfaces at intersections",()=>{
     assert.ok(depthStyle(roadMaterial("road-edge",true)).offset>depthStyle("road-major").offset);
     assert.equal(depthStyle("building-wall").polygonOffset,false);
 });
+
+test("sequential subtraction preserves coverage if union of adjacent masks fails",()=>{
+    const rows=[feature("base","landuse",{landuse:"residential"},rect(0,0,100,100)),
+        feature("river-a","water",{},rect(0,0,20,100)),feature("river-b","water",{},rect(20,0,40,100))];
+    const engine={union(){throw Error("fixture union failure");},difference(a,...masks){
+        if(masks.length>1)throw Error("fixture combined mask failure");
+        return polygonClipping.difference(a,...masks);
+    }};
+    const result=composeLandCover(rows,project,engine);
+    assert.equal(result.stats.skipped,0);
+    assert.ok(Math.abs(result.features.reduce((sum,f)=>sum+polygonArea(parts(f.geometry),project.toWorld),0)-10000)<1e-4);
+});

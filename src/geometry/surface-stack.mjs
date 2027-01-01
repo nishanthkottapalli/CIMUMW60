@@ -29,10 +29,28 @@ const unionChunked=(boolean,polygons)=>{
     for(let i=0;i<polygons.length;i+=32)chunks.push(boolean.union(...polygons.slice(i,i+32)));
     return chunks.length===1?chunks[0]:boolean.union(...chunks);
 };
+function mapPolygons(polygons,fn){return polygons.map(p=>p.map(r=>r.map(fn)));}
+function subtractCover(boolean,original,blockers){
+    if(!blockers.length)return original;
+    // Union of adjacent clipped tiles can be numerically ill-conditioned.
+    // Retry directly with the individual masks, then sequentially. All
+    // attempts use local metre coordinates, not large longitude offsets.
+    try{return boolean.difference(original,unionChunked(boolean,blockers));}
+    catch{
+        try{return boolean.difference(original,...blockers);}
+        catch{
+            let remaining=original;
+            for(const blocker of blockers){if(!remaining.length)break;remaining=boolean.difference(remaining,blocker);}
+            return remaining;
+        }
+    }
+}
 export function composeLandCover(features,projection,boolean){
     const isCover=f=>["landuse","water"].includes(f.properties.layer)&&parts(f.geometry).length>0;
-    const candidates=features.filter(isCover).map((feature,index)=>({feature,index,
-        area:area(parts(feature.geometry)),material:coverMaterial(feature)}));
+    const candidates=features.filter(isCover).map((feature,index)=>{
+        const projected=mapPolygons(parts(feature.geometry),projection.toWorld);
+        return {feature,index,projected,area:area(projected),material:coverMaterial(feature)};
+    });
     candidates.sort((a,b)=>priority[b.material]-priority[a.material]||a.area-b.area||
         String(a.feature.id).localeCompare(String(b.feature.id))||a.index-b.index);
     const records=new Map(candidates.map((row,rank)=>[row.feature,{...row,rank}]));
@@ -41,20 +59,21 @@ export function composeLandCover(features,projection,boolean){
     // Only subtract successfully composed, higher-priority display features.
     const accepted=new Map();
     for(const row of candidates){
-        const original=parts(row.feature.geometry);
+        const original=row.projected;
         if(!original.length||row.area<=0)continue;
         let polygons=original;
         try{
             const blockers=index.query(row.feature.geometry)
                 .filter(other=>records.get(other).rank<records.get(row.feature).rank&&accepted.has(other))
                 .map(other=>accepted.get(other));
-            if(blockers.length)polygons=boolean.difference(original,unionChunked(boolean,blockers));
+            if(blockers.length)polygons=subtractCover(boolean,original,blockers);
             const remaining=area(polygons);
-            if(!polygons.length||remaining<=1e-18){removed++;continue;}
-            if(remaining<row.area-1e-18)trimmed++;
+            if(!polygons.length||remaining<=1e-8){removed++;continue;}
+            if(remaining<row.area-1e-6)trimmed++;
             accepted.set(row.feature,polygons);
-            composed.push({...row.feature,geometry:polygons.length===1?{type:"Polygon",coordinates:polygons[0]}:
-                {type:"MultiPolygon",coordinates:polygons},properties:{...row.feature.properties,displayCover:row.material}});
+            const geo=mapPolygons(polygons,projection.toGeo);
+            composed.push({...row.feature,geometry:geo.length===1?{type:"Polygon",coordinates:geo[0]}:
+                {type:"MultiPolygon",coordinates:geo},properties:{...row.feature.properties,displayCover:row.material}});
         }catch(error){
             // An invalid lower-priority surface cannot be allowed to reintroduce
             // overlapping geometry. The source remains in the analytical inventory.
