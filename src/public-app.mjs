@@ -16,6 +16,7 @@ import {buildingSpec} from "./geometry/building-spec.mjs";
 
 import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
 import { createPublicBoard } from "./public-board.mjs";
+import { createViewPanel } from "./spatial/view-panel.mjs";
 
 const $ = id => document.getElementById(id);
 const state = {
@@ -33,9 +34,11 @@ const state = {
     snapshot: null,
     needsBoundary: false,
     loading: false,
-    hotspots: []
+    hotspots: [],
+    publicationState: "unavailable"
 };
 const navigation = createMapNavigation(() => state.map);
+const viewPanel=createViewPanel(()=>state);
 let toastTimer;
 
 
@@ -182,6 +185,7 @@ function updateControls() {
     $("load-vectors").hidden = state.loading || !!(state.world && !state.world.boundaryOnly && !state.needsBoundary);
     $("load-vectors").textContent = state.needsBoundary && state.world && !state.world.boundaryOnly ? "Retry ward outline" : "Retry map data";
     navigation.update();
+    viewPanel.setAvailable(!state.loading&&!!state.map&&!!state.world?.wardClipped&&!state.world.boundaryOnly);
 }
 
 async function renderMap(preserveView = false) {
@@ -193,7 +197,7 @@ async function renderMap(preserveView = false) {
 
     const options = {
         view,sceneMode:state.sceneMode,
-        onViewChange: navigation.update,
+        onViewChange: view=>{navigation.update(view);viewPanel.schedule();},
         onContextLost: () => {
             if (state.mode !== "3d") return;
             state.preferredMode = "2d";
@@ -390,9 +394,9 @@ function renderHotspotPins() {
     })),focusHotspot);
 }
 
-function updateHotspots(items) {
-    state.hotspots=items;
-    renderHotspotPins();renderLayers();
+function updateHotspots(items,publicationState="unavailable") {
+    state.hotspots=items;state.publicationState=publicationState;
+    renderHotspotPins();renderLayers();viewPanel.schedule();
 }
 
 function reportURL(tracking=false){

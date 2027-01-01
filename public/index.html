@@ -49,6 +49,7 @@
                         <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
                         
                         <button id="map-layer-shortcut" class="quiet-button" type="button" aria-expanded="false" aria-controls="map-layers">Layers</button>
+                        <button id="map-view-intelligence" class="quiet-button" type="button" aria-expanded="false" aria-controls="view-intelligence" disabled>In view</button>
                         <button id="load-vectors" class="quiet-button" type="button" hidden>Retry map data</button>
                     </div>
                     <div class="map-stage">
@@ -110,6 +111,11 @@
                         <button id="map-inspect-selection" class="secondary" type="button">Details</button>
                     </div>
                     <p id="map-fallback" class="map-fallback" role="status" hidden></p>
+                    <section id="view-intelligence" class="view-intelligence" aria-labelledby="view-intelligence-title" hidden>
+                        <div class="view-intelligence-head"><h2 id="view-intelligence-title">In view · Ward 60</h2><p id="view-intelligence-status" class="muted"></p></div>
+                        <div class="view-intelligence-layout"><svg id="view-overview" role="img" aria-label="North-up electoral outline and geographic camera footprint" preserveAspectRatio="xMidYMid meet"></svg><div id="view-statistics" class="view-statistics"></div></div>
+                        <p class="help">Mapped inventory, not a census. Counts ignore layer toggles. The footprint is not line-of-sight. Hotspots count whole published cells by centre, never individual locations.</p>
+                    </section>
                     <div class="map-bottom">
                         <div>
                             <p id="geo-label">Loading the published 2025 electoral boundary</p>
@@ -203,7 +209,7 @@
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.6.6 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.6.7 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

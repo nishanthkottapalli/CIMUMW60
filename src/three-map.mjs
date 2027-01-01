@@ -12,6 +12,7 @@ import {addWardBoundary} from "./scene/boundary.mjs";
 import { markerColour, defaultLayers, createMapLabels } from "./map-style.mjs";
 import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
+import {referencePlaneFootprint} from "./spatial/visible-area.mjs";
 
 const RADIANS = Math.PI / 180;
 
@@ -399,6 +400,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     return {
         label: "Three.js 3D",
         getView, setView, fit, zoom, rotate, north, tilt, setLayers, setSelection,
+        getViewFootprint(){return !disposed&&lastWidth&&lastHeight?referencePlaneFootprint(T,camera,projection,terrain.sample(...target)):null;},
         setSceneMode(mode){materials.setMode(mode);element.dataset.sceneMode=mode;draw();},
         focus(point) {
             homeFit=false;target = projection.toWorld(point);

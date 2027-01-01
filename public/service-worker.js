@@ -1,7 +1,12 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v066-1";
+const CACHE = "cimumw60-pages-v067-1";
 const SHELL = [
     "./src/scene/assets.mjs",
+    "./src/spatial/visible-area.mjs",
+    "./src/spatial/spatial-index.mjs",
+    "./src/spatial/view-statistics.mjs",
+    "./src/spatial/overview.mjs",
+    "./src/spatial/view-panel.mjs",
     "./src/scene/lighting.mjs",
     "./src/scene/boundary.mjs",
     "./src/geometry/elevation.mjs",

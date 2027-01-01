@@ -120,8 +120,20 @@ try {
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
         assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
+        await page.locator("#map-view-intelligence").click();
+        await page.waitForFunction(()=>document.querySelector("#view-intelligence").dataset.state==="ready");
+        assert.ok(Number(await page.locator("#view-intelligence").getAttribute("data-buildings"))>0);
+        assert.equal(await page.locator("#view-overview path").count(),3);
+        const originalArea=Number(await page.locator("#view-intelligence").getAttribute("data-area-m2"));
+        // Zoom until the view covers measurably less of the ward.
+        for(let i=0;i<4;i++)await page.locator("#map-zoom-in").click();
+        await page.waitForFunction(area=>Number(document.querySelector("#view-intelligence").dataset.areaM2)<area*.9,originalArea);
         await page.locator("#mode2d").click();
         await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet") && document.querySelector("#page-map").getAttribute("aria-busy") === "false");
+        await page.locator("#map-view-intelligence").click();
+        await page.waitForFunction(()=>document.querySelector("#view-intelligence").dataset.state==="ready"&&document.querySelector("#view-intelligence").dataset.mode==="2d");
+        await page.locator("#map-view-intelligence").click();
+        assert.equal(await page.locator("#view-intelligence").isVisible(),false);
     }
     assert.equal(await page.locator("#page-civic,.hotspot-section,[data-page=board]").count(),0);
     assert.equal(await page.locator("#page-map #page-board").isVisible(),true);
