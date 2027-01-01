@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { SOURCE_REVISION } from "../src/public-geography.mjs";
+import { validatePublication } from "../src/publication.mjs";
 
 const allowed = new Set([
-    ".nojekyll", "index.html", "service-worker.js",
+    ".nojekyll", "index.html", "report.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/leaflet-map.mjs",
     "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
     "src/map-navigation.mjs", "src/geography.mjs", "src/public-geography.mjs",
-    "src/taxonomy.mjs", "src/validation.mjs",
+    "src/taxonomy.mjs", "src/validation.mjs", "src/publication.mjs",
     "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg",
     "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.esm.js",
     "vendor/leaflet/LICENSE", "vendor/leaflet/images/layers.png",
@@ -32,9 +33,8 @@ async function walk(directory) {
 
 await walk("_site");
 const publication = JSON.parse(await fs.readFile("_site/data/publication.json", "utf8"));
-assert.equal(publication.schema, "cimumw60.publication.v1");
-assert.equal(publication.state, "not_published");
-assert.deepEqual(publication.observations, []);
+validatePublication(publication);
+assert.deepEqual(publication,JSON.parse(await fs.readFile("publication/current.json","utf8")));
 const html = await fs.readFile("_site/index.html", "utf8");
 assert.ok(html.includes("./src/public-app.mjs"));
 assert.ok(html.includes('name="cimumw60-revision" content="' + (process.env.GITHUB_SHA || "local") + '"'));

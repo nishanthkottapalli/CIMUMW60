@@ -1,6 +1,8 @@
 /** Publish an explicitly read-only public map, not the private application. */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { buildEvaluation } from "./build-evaluation.mjs";
+import { validatePublication } from "../src/publication.mjs";
 
 const publicBuild = true;
 const output = publicBuild ? "_site" : ".";
@@ -38,7 +40,7 @@ if (publicBuild) {
         "src/maps.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
         "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs",
-        "src/validation.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
+        "src/validation.mjs", "src/publication.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
     ]) {
         await copy(file, path.join(output, file));
     }
@@ -46,15 +48,13 @@ if (publicBuild) {
     await fs.writeFile(path.join(output, ".nojekyll"), "");
     await fs.mkdir(path.join(output, "data"));
 
-    // There are no consented, reviewed public civic records in this release.
-    // Synthetic fixtures, private workspace controllers and sample case files
-    // must never be published as real civic information.
-    await fs.writeFile(path.join(output, "data/publication.json"), JSON.stringify({
-        schema: "cimumw60.publication.v1",
-        state: "not_published",
-        observations: [],
-        note: "No field observations have been approved for publication."
-    }, null, 2) + "\n");
+    // Accept only the explicitly reviewed, sanitised publication file.
+    const sourcePublication = "publication/current.json";
+    const info = await fs.lstat(sourcePublication);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 1024 * 1024) throw Error("Unsafe publication file");
+    const publication = validatePublication(JSON.parse(await fs.readFile(sourcePublication,"utf8")));
+    await fs.writeFile(path.join(output,"data/publication.json"),JSON.stringify(publication,null,2)+"\n");
+    await buildEvaluation(output);
 
     // Only the two named public ODbL geography files may enter Pages.
     try {
@@ -84,5 +84,5 @@ for (const file of ["three.module.js", "three.core.js"]) {
 await copy("node_modules/three/LICENSE", path.join(vendor, "three/LICENSE"));
 
 console.log(publicBuild
-    ? "Public Ward 60 map built; no civic observations or synthetic records published"
+    ? "Public Ward 60 map, evaluation report form and reviewed publication built"
     : "Local runtime libraries installed");
