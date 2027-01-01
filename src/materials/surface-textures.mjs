@@ -70,7 +70,7 @@ function horizontal(kind,x,y,n){
         case "neutral-surface":v=.91+.06*n-.035*coarse;h=.55+.04*n;break;
         case "road-concrete":{
             // Do not invent slab joints or concrete plate orientations.
-            v=.88+.09*n-.08*coarse;h=.58+.10*n;break;
+            v=.84+.10*n+.07*grain-.07*coarse;h=.58+.10*n;break;
         }
         case "pavers":{
             const e=tileEdge(x,y,12,16);v=e<.045?.57:.80+.15*noise(x,y,16,31)+.06*n;h=e<.045?.28:.70;break;
