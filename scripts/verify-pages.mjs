@@ -11,7 +11,7 @@ const allowed = new Set([
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/leaflet-map.mjs",
     "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
     "src/map-navigation.mjs", "src/geography.mjs", "src/public-geography.mjs",
-    "src/taxonomy.mjs", "src/validation.mjs", "src/publication.mjs",
+    "src/taxonomy.mjs", "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs",
     "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg",
     "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.esm.js",
     "vendor/leaflet/LICENSE", "vendor/leaflet/images/layers.png",

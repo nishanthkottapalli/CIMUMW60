@@ -6,7 +6,7 @@ const SHELL = [
     "./src/public-app.mjs", "./src/intake-config.mjs", "./src/maps.mjs", "./src/leaflet-map.mjs",
     "./src/three-map.mjs", "./src/map-camera.mjs", "./src/map-style.mjs",
     "./src/map-navigation.mjs", "./src/geography.mjs", "./src/public-geography.mjs",
-    "./src/taxonomy.mjs", "./src/validation.mjs", "./src/publication.mjs",
+    "./src/taxonomy.mjs", "./src/validation.mjs", "./src/publication.mjs", "./src/public-board.mjs",
     "./data/publication.json",
     "./vendor/leaflet/leaflet.esm.js", "./vendor/leaflet/leaflet.css",
     "./vendor/three/three.module.js", "./vendor/three/three.core.js"
