@@ -8,6 +8,8 @@ import { harness, testBoundary } from "./google-harness.mjs";
 
 const app=await harness();
 const pages=await Promise.all(["Index.html","Board.html"].map(file=>fs.readFile("build/google/"+file,"utf8")));
+const {RELEASE_VERSION}=await import("../scripts/brand.mjs");
+for(const html of pages)assert.ok(html.includes(`<footer class="cw-footer">CIMUMW60 · Public reporting · v${RELEASE_VERSION}</footer>`));
 const server=http.createServer(async(req,res)=>{
     if(req.method==="POST"&&req.url==="/rpc"){
         try{

@@ -17,3 +17,6 @@
 .cw-home:focus-visible,.cw-brand:focus-visible {outline:3px solid #2a9892;outline-offset:3px}
 @media(max-width:700px){.cw-brand .brand-mark{width:40px;height:40px;font-size:23px}.cw-brand .brand-wordmark{font-size:18px}.cw-brand .brand-wordmark small{font-size:9px}.cw-report-header{padding:11px 14px;gap:8px}.cw-report-header .cw-home{font-size:12px}}
 @media(max-width:380px){.cw-brand .brand-wordmark small{max-width:145px}.cw-report-header .cw-home span{display:none}}
+
+/* The public reporting footer is shared verbatim by all citizen interfaces. */
+.cw-footer{color:#536761;font-size:12px;line-height:1.5;text-align:center;padding:20px;display:block;width:100%;box-sizing:border-box;margin:0 auto}

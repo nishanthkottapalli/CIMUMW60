@@ -224,6 +224,8 @@ try {
         await page.goto(base);
         await page.waitForFunction(()=>document.querySelector("#page-map").getAttribute("aria-busy")==="false"&&document.querySelector("#map-loading").hidden);
     }
+    assert.equal(await page.locator("footer.cw-footer").count(),1);
+    assert.match(await page.locator("footer.cw-footer").textContent(),/^CIMUMW60 · Public reporting · v\d+\.\d+\.\d+/);
     await page.locator('[data-page="data"]').click();
     assert.match(await page.locator("#page-data").textContent(), /Not published/);
     assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);

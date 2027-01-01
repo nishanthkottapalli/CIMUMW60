@@ -7,6 +7,7 @@ import { validatePublication } from "../src/publication.mjs";
 import {FILES,readRelease,validateRelease} from "../src/geographic-release.mjs";
 import {validateRegionalSnapshot} from "../src/mumbai-context.mjs";
 import {SCENE_MODULES} from "./scene-files.mjs";
+import {RELEASE_VERSION} from "./brand.mjs";
 import {validateSceneAssets} from "../src/scene/assets.mjs";
 
 const allowed = new Set([
@@ -59,6 +60,8 @@ for(const page of [html,reportHTML]){
     assert.ok(page.includes('class="brand-mark" aria-hidden="true">60<span>.</span>'));
     assert.ok(page.includes("Civic Intelligence · Mumbai Ward 60"));
     assert.ok(!page.includes("<!-- CW60_BRAND -->"));
+    assert.ok(page.includes(`<footer class="cw-footer">CIMUMW60 · Public reporting · v${RELEASE_VERSION}</footer>`));
+    assert.ok(!page.includes("<!-- CW60_FOOTER -->"));
 }
 assert.ok(!reportHTML.includes('aria-label="Main navigation"'),"Reporting must not restore old map/board tabs");
 assert.ok(html.includes("./src/public-app.mjs"));
