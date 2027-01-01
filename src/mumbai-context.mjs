@@ -1,6 +1,7 @@
 /** Independent, bounded regional OSM display data. Never changes ward membership. */
 import {parseOSM,buffered,parts,lines} from "./geography.mjs";
 import {SOURCE_REVISION,OSM_ENDPOINT} from "./public-geography.mjs";
+import {loadRegionTransport} from "./spatial/region-transport.mjs";
 export const REGION_PADDING=2000;
 export const REGION_SCHEMA="cimumw60.mumbai-context.v1";
 export const TILE_SOURCE="https://tiles.openfreemap.org/planet/latest";
@@ -50,6 +51,10 @@ async function fetchBounded(fetcher,url){
 }
 export async function loadMumbaiContext({offlineOnly=false}={}){
     let cache=null;try{cache=await caches.open(CACHE);}catch{}
+    try{
+        const raw=await loadRegionTransport({offlineOnly,validate:validateRegionalSnapshot});
+        if(raw){const region=await validateRegionalSnapshot(raw);if(region)return {...region,reused:offlineOnly||region.reused,transport:"shards"};}
+    }catch(error){console.warn("Regional shard transport:",error.message);}
     if(!offlineOnly){
         try{
             const raw=await fetchBounded(fetch,URL_PATH);

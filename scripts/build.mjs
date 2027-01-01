@@ -9,6 +9,7 @@ import { validateSceneAssets, MAX_ASSET_BYTES } from "../src/scene/assets.mjs";
 import { validatePublication } from "../src/publication.mjs";
 import { publishedBoundary } from "../src/public-geography.mjs";
 import {validateRegionalSnapshot,unavailableRegion} from "../src/mumbai-context.mjs";
+import {makeRegionTiles} from "../src/spatial/region-tiles.mjs";
 
 const publicBuild = true;
 const output = publicBuild ? "_site" : ".";
@@ -73,6 +74,11 @@ if (publicBuild) {
     let regional=unavailableRegion();
     try{regional=JSON.parse(await fs.readFile("build/mumbai-context.json","utf8"));await validateRegionalSnapshot(regional);}catch(error){if(error.code!=="ENOENT")throw error;}
     await fs.writeFile(path.join(output,"data/mumbai-context.json"),JSON.stringify(regional));
+    const shards=await makeRegionTiles(regional),directory=path.join(output,"data/region-tiles");
+    await fs.mkdir(directory,{recursive:true});
+    await fs.writeFile(path.join(directory,"manifest.json"),JSON.stringify(shards.manifest));
+    for(const [name,data] of shards.files)await fs.writeFile(path.join(directory,name),data);
+    console.log("Regional transport shards: "+shards.files.size);
 
     // Verification is not a redistribution licence. Keep the source fixture
     // outside Pages unless the operator has documented applicable permission.

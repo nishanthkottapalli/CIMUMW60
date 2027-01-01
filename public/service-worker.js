@@ -1,5 +1,5 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v070-rc1-1";
+const CACHE = "cimumw60-pages-v070-rc3-1";
 const SHELL = [
     "./src/scene/assets.mjs",
     "./src/spatial/visible-area.mjs",
@@ -12,6 +12,8 @@ const SHELL = [
     "./src/scene/quality.mjs",
     "./src/scene/mesh-stream.mjs",
     "./src/spatial/mesh-tiles.mjs",
+    "./src/spatial/region-tiles.mjs",
+    "./src/spatial/region-transport.mjs",
     "./src/scene/diagnostics.mjs",
     "./src/geometry/surface-stack.mjs",
     "./src/scene/boundary.mjs",
@@ -26,6 +28,8 @@ const SHELL = [
     "./src/materials/building-palette.mjs",
     "./src/geometry/terrain.mjs",
     "./src/geometry/vegetation.mjs",
+    "./src/geometry/botanical-mesh.mjs",
+    "./src/geometry/tree-taxonomy.mjs",
     "./src/geometry/batcher.mjs",
     "./src/materials/ward-mask.mjs",
     "./src/materials/library.mjs",

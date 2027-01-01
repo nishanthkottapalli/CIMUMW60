@@ -1,5 +1,6 @@
 import {createViewStatistics} from "./view-statistics.mjs";
 import {createOverview} from "./overview.mjs";
+import {TREE_LABELS} from "../geometry/tree-taxonomy.mjs";
 
 /** Optional, debounced, local-only analytics; no computation while closed. */
 export function createViewPanel(getState){
@@ -36,6 +37,15 @@ export function createViewPanel(getState){
         for(const [label,value] of values(data)){
             const cell=document.createElement("div"),strong=document.createElement("strong"),caption=document.createElement("span");
             strong.textContent=value;caption.textContent=label;cell.append(strong,caption);grid.append(cell);
+        }
+        if(data?.mappedTrees>0){
+            const row=document.createElement("div");row.className="tree-type-summary";
+            const label=document.createElement("span");label.textContent="Mapped tree types";row.append(label);
+            for(const [group,count] of Object.entries(data.treeGroups))if(count){
+                const item=document.createElement("span");item.className="tree-type-count";
+                item.textContent=TREE_LABELS[group]+" · "+format(count);row.append(item);
+            }
+            grid.append(row);
         }
         const status=$("view-intelligence-status");
         status.textContent=!data?"Geographic inventory unavailable":data.areaM2<=0?"Outside Ward 60":

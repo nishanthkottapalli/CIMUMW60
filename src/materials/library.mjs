@@ -5,7 +5,7 @@ import {COLOURS} from "../map-style.mjs";
 import {makeWardMask} from "./ward-mask.mjs";
 import {depthStyle} from "../scene/depth-policy.mjs";
 
-export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5});
+export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5,botanical:6});
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
     vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-conifer":"#3f6842","tree-palm":"#618d46","tree-trunk":"#826a49",ground:"#bdc4b0",
     "road-major":"#bfc1b9","road-local":"#a5aaa7","road-edge":"#777f7c","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#a3a8a6"};
@@ -31,6 +31,7 @@ uniform float uFacades;
 uniform float uContact;
 uniform float uArchitecture;
 uniform float uSurface;
+uniform float uBotanical;
 uniform int uSceneMode;
 uniform vec3 uTint;
 float grey(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
@@ -64,11 +65,18 @@ if(uContact>.5 && uBuilding>.5 && abs(vUrbanNormal.y)<.45){
 if(uSceneMode==0) {
     float focus=(uGround>.5||uArchitecture>.5)?ward:1.-uExterior;
     vec3 context=mix(vec3(grey(c)),vec3(.48,.55,.58),.40);
+    // Vegetation remains recognisable across the ward boundary, but is muted outside it.
+    if(uBotanical>.5)context=mix(context,c,.65);
     c=mix(context,c,focus);
 }else if(uSceneMode==2)c=grey(c)*uTint;
 else if(uSceneMode==3)c*=uTint;
 else if(uSceneMode==4)c=uTint;
 else if(uSceneMode==5)c=vec3(grey(c));
+else if(uSceneMode==6 && uBotanical<.5){
+    // A neutral architectural study like the reference scene; trees retain colour.
+    c=uArchitecture>.5?mix(vec3(.82),vec3(grey(c)),.18):mix(vec3(grey(c)),vec3(.64),.40);
+    if(uExterior>.5)c=mix(c,vec3(.69),.25);
+}
 diffuseColor.rgb=c;
 `;
 
@@ -95,10 +103,11 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
         const key=layer+":"+exterior;
         if(materials.has(key))return materials.get(key);
         const architecture=layer.startsWith("building-");
+        const botanical=["tree-bark","tree-foliage"].includes(layer);
         const keyColour=layer.startsWith("bridge-")?layer.slice(7):layer;
         const depth=depthStyle(layer);
-        const material=new T.MeshStandardMaterial({color:architecture?"#ffffff":PALETTE[keyColour]||COLOURS[keyColour]||"#aeb8b7",
-            vertexColors:architecture,side:T.DoubleSide,
+        const material=new T.MeshStandardMaterial({color:architecture||botanical?"#ffffff":PALETTE[keyColour]||COLOURS[keyColour]||"#aeb8b7",
+            vertexColors:architecture||botanical,side:T.DoubleSide,
             roughness:layer==="water"?.38:layer==="building-glass"?.32:.86,metalness:0,
             polygonOffset:depth.polygonOffset,polygonOffsetFactor:depth.polygonOffset?-1:0,polygonOffsetUnits:depth.units});
         const uniforms={
@@ -106,7 +115,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
             uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},
             uHasImagery:{value:satellite?1:0},uContextVisible:contextVisible,uExterior:{value:exterior?1:0},
             uGround:{value:layer==="ground"?1:0},uBuilding:{value:["building-wall","building-glass"].includes(layer)?1:0},
-            uArchitecture:{value:architecture?1:0},uFacades:facades,uContact:contact,
+            uArchitecture:{value:architecture?1:0},uBotanical:{value:botanical?1:0},uFacades:facades,uContact:contact,
             uSurface:{value:["ground","landuse","vegetation","mangrove","water"].includes(layer)?1:0},
             uSceneMode:mode,uTint:{value:new T.Color("#8eb5c5")}
         };
@@ -117,7 +126,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
             shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\n"+fragmentCommon)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v4";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v5";
         materials.set(key,material);return material;
     }
     return {get,setDetail(settings){facades.value=settings.facades?1:0;contact.value=settings.contact?1:0;},setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},

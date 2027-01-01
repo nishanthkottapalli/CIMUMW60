@@ -11,6 +11,8 @@ export const SCENE_MODULES=[
     "src/scene/quality.mjs",
     "src/scene/mesh-stream.mjs",
     "src/spatial/mesh-tiles.mjs",
+    "src/spatial/region-tiles.mjs",
+    "src/spatial/region-transport.mjs",
     "src/scene/diagnostics.mjs",
     "src/geometry/surface-stack.mjs",
     "src/scene/boundary.mjs",
@@ -25,6 +27,8 @@ export const SCENE_MODULES=[
     "src/materials/building-palette.mjs",
     "src/geometry/terrain.mjs",
     "src/geometry/vegetation.mjs",
+    "src/geometry/botanical-mesh.mjs",
+    "src/geometry/tree-taxonomy.mjs",
     "src/geometry/batcher.mjs",
     "src/materials/ward-mask.mjs",
     "src/materials/library.mjs"

@@ -56,6 +56,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const materials=createMaterials(T,world,terrain,world.sceneAssets?.imagery,options.sceneMode);
     element.dataset.terrain=terrain.reason;
     element.dataset.imagery=world.sceneAssets?.imagery?"reviewed":"procedural";
+    element.dataset.regionalTransport=world.regionalContext?.transport||"snapshot";
     element.dataset.sceneMode=options.sceneMode||"focus";
     const layers = defaultLayers();
     const markers = new T.Group();

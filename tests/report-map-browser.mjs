@@ -74,6 +74,7 @@ async function contextFor(viewport,mode="full"){
         }));
     }
     await context.route("**/data/mumbai-context.json",route=>route.fulfill({status:404,body:"Local fixture only"}));
+    await context.route("**/data/region-tiles/**",route=>route.fulfill({status:404,body:"Local fixture only"}));
     if(mode==="reviewed-raster")await context.route("**/data/scene-assets.json",route=>route.fulfill({contentType:"application/json",body:JSON.stringify(rasterFixture)}));
     await context.route("**/data/public-geography/**",route=>{
         if(mode==="no-vectors")return route.abort();
@@ -113,6 +114,8 @@ try{
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
         assert.ok(Number(await page.locator("#map").getAttribute("data-architecture-count"))>0);
+        await page.locator("#report-scene-style").selectOption("botanical");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"botanical");
         await page.locator("#report-scene-style").selectOption("mono");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"mono");
         await page.locator("#report-scene-style").selectOption("focus");

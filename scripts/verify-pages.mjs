@@ -6,6 +6,7 @@ import { SOURCE_REVISION, publishedBoundary } from "../src/public-geography.mjs"
 import { validatePublication } from "../src/publication.mjs";
 import {FILES,readRelease,validateRelease} from "../src/geographic-release.mjs";
 import {validateRegionalSnapshot} from "../src/mumbai-context.mjs";
+import {validateTileManifest,assembleRegionTiles} from "../src/spatial/region-tiles.mjs";
 import {SCENE_MODULES} from "./scene-files.mjs";
 import {RELEASE_VERSION} from "./brand.mjs";
 import {validateSceneAssets} from "../src/scene/assets.mjs";
@@ -39,7 +40,15 @@ async function walk(directory) {
     }
 }
 
+const tileManifest=validateTileManifest(JSON.parse(await fs.readFile("_site/data/region-tiles/manifest.json","utf8")));
+allowed.add("data/region-tiles/manifest.json");
+for(const tile of tileManifest.tiles||[])allowed.add("data/region-tiles/"+tile.sha256+".json");
 await walk("_site");
+const reconstructed=await assembleRegionTiles(tileManifest,tile=>fs.readFile("_site/data/region-tiles/"+tile.sha256+".json","utf8"));
+const originalRegion=JSON.parse(await fs.readFile("_site/data/mumbai-context.json","utf8"));
+if(reconstructed){assert.deepEqual(reconstructed,originalRegion);await validateRegionalSnapshot(reconstructed);}
+else assert.equal(originalRegion.state,"unavailable");
+console.log("Verified complete regional shard reconstruction");
 const sceneAssets=JSON.parse(await fs.readFile("_site/data/scene-assets.json","utf8"));
 await validateSceneAssets(sceneAssets);
 assert.deepEqual(sceneAssets,JSON.parse(await fs.readFile("scene-assets/current.json","utf8")));
