@@ -99,7 +99,14 @@
             const row = document.createElement("div");row.className = "category-buttons";
             for (const item of config.categories.filter(item => item.group === group)) {
                 const button = document.createElement("button");
-                button.type = "button";button.textContent = item.name;button.dataset.category = item.id;
+                button.type = "button";button.dataset.category = item.id;
+                const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+                svg.setAttribute("viewBox","0 0 48 48");svg.setAttribute("aria-hidden","true");svg.setAttribute("focusable","false");
+                const use=document.createElementNS("http://www.w3.org/2000/svg","use");
+                use.setAttribute("href","#"+item.id);svg.append(use);
+                const name=document.createElement("strong");name.textContent=item.name;
+                const description=document.createElement("small");description.textContent=CATEGORY_HELP[item.id]||"";
+                button.append(svg,name,description);
                 button.setAttribute("aria-pressed","false");
                 button.onclick = () => selectCategory(item);
                 row.append(button);

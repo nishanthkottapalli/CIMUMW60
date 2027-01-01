@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { TAXONOMY } from "../src/taxonomy.mjs";
+import { CATEGORY_HELP } from "../src/category-guide.mjs";
 
 const read = file => fs.readFile(file,"utf8");
 const escapeScript = source => source.replace(/<\/script/gi,"<\\/script");
@@ -15,7 +16,8 @@ export async function buildEvaluation(output) {
     const helper = "function requireThat(condition,message){if(!condition)throw Error(message);}\n";
     const transport = (await read("src/evaluation-transport.js"))
         .replace("/* CATEGORY_CATALOGUE */ []",JSON.stringify(TAXONOMY));
-    const reporter = await read("google/client/report.js");
+    const sprite = (await read("assets/category-icons.svg")).replace("<svg ","<svg width=\"0\" height=\"0\" style=\"position:absolute;overflow:hidden\" ");
+    const reporter = "const CATEGORY_HELP = "+JSON.stringify(CATEGORY_HELP)+";\n"+await read("google/client/report.js");
     html = html.replace('<base target="_top">','<meta name="referrer" content="no-referrer">')
         .replace(/https:\/\/nishanthkottapalli\.github\.io\/CIMUMW60\//g,"./")
         .replace("Citizens' reporting website","Supervised evaluation")
@@ -31,7 +33,7 @@ export async function buildEvaluation(output) {
         .replace("Save the complete code. We cannot recover a lost secret.","Save this reference and transfer the downloaded package privately. It is not a submission receipt.")
         .replace("Copy tracking code","Copy reference")
         .replace('<section class="step" id="tracking-section">','<section class="step" id="tracking-section" hidden>')
-        .replace("/* LEAFLET_CSS */",()=>leafletCSS)
+        .replace("<!-- CIVIC_ICONS -->",()=>sprite).replace("/* LEAFLET_CSS */",()=>leafletCSS)
         .replace("/* CLIENT_CSS */",()=>css)
         .replace("/* LEAFLET_JS */",()=>escapeScript(leaflet))
         .replace("/* SHARED_EDITOR_JS */",()=>escapeScript(helper+editor))

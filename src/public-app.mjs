@@ -8,6 +8,7 @@ import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
 import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
+import { CATEGORY_HELP } from "./category-guide.mjs";
 import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
 import { createPublicBoard } from "./public-board.mjs";
 
@@ -439,13 +440,13 @@ function renderCategories() {
             article.type = "button";
             article.dataset.category = category.id;
             const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-            icon.setAttribute("viewBox", "0 0 24 24");
+            icon.setAttribute("viewBox", "0 0 48 48");
             icon.setAttribute("aria-hidden", "true");
             icon.setAttribute("class", "category-icon");
             const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
             use.setAttribute("href", "./assets/category-icons.svg#" + category.id);
             icon.append(use);
-            article.append(icon, node("strong", category.name), node("span", TEXT_ONLY.has(category.id)
+            article.append(icon, node("strong", category.name), node("span", CATEGORY_HELP[category.id], "category-description"), node("span", TEXT_ONLY.has(category.id)
                 ? "Location and description only"
                 : "Optional reviewed photo", "category-hint"));
             article.onclick = () => openReport(category);
