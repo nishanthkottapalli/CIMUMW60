@@ -46,7 +46,28 @@ test("context keeps connecting roads outside the original ward without extending
     assert.equal(result.contextFeatures.find(f=>f.id==="crossing").geometry.coordinates.length,2);
     assert.ok(result.contextFeatures.every(f=>f.properties.context));
     assert.ok(result.contextFeatures.some(f=>f.id==="outside-tree"));
-    assert.ok(!result.contextFeatures.some(f=>f.id==="exterior-building"));
+    assert.ok(result.contextFeatures.some(f=>f.id==="exterior-building"));
     assert.equal(insideDisplayWard(result,extTree.geometry.coordinates),false);
     assert.equal(insideDisplayWard(result,intTree.geometry.coordinates),true);
+});
+
+
+test("regional context continues streets and buildings outside core without adding reportable territory",()=>{
+    const ward={type:"Feature",properties:{ward_no:"60"},geometry:{type:"Polygon",coordinates:[[[72.82,19.13],[72.83,19.13],[72.83,19.15],[72.82,19.15],[72.82,19.13]]]}};
+    const core=[72.818,19.128,72.832,19.152],wide=[72.803,19.113,72.847,19.167];
+    const local=make("local-road","LineString",[[72.819,19.14],[72.831,19.14]]);
+    const far=make("regional-road","LineString",[[72.808,19.14],[72.841,19.14]]);
+    const building={...make("outer-building","Polygon",[[[72.809,19.141],[72.81,19.141],[72.81,19.142],[72.809,19.142],[72.809,19.141]]]),properties:{layer:"building",tags:{building:"yes"}}};
+    const source={ward,bounds:bounds(points(ward.geometry)),contextExtent:core,vectors:{features:[local]},regionalContext:{bbox:wide,features:[far,building]}};
+    const result=contextualWardWorld(source,polygonClipping);
+    assert.equal(result.ward,ward);
+    assert.equal(result.contextExtended,true);
+    assert.equal(result.contextGround.type,"MultiPolygon");
+    assert.ok(result.contextFeatures.some(f=>f.id==="outer-building"&&f.properties.regional));
+    assert.ok(result.contextFeatures.some(f=>f.id==="regional-road"&&f.properties.regional));
+    assert.ok(!result.vectors.features.some(f=>f.id==="regional-road"||f.id==="outer-building"));
+    assert.equal(insideDisplayWard(result,[72.8095,19.1415]),false);
+    const outsideRoad=result.contextFeatures.find(f=>f.id==="regional-road");
+    assert.ok(points(outsideRoad.geometry).every(p=>p[0]<=core[0]+1e-10||p[0]>=core[2]-1e-10));
+    assert.deepEqual(source.regionalContext.features,[far,building]);
 });

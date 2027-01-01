@@ -2,12 +2,11 @@
  * Orthographic geographic scene. All geometry and camera movement use metres.
  * Pointer gestures are independent of civic data; no external map requests.
  */
-import { parts, lines, height, width } from "./geography.mjs";
+import { parts, lines, points, height, width } from "./geography.mjs";
 import { COLOURS, markerColour, defaultLayers, treeDimensions, isVegetation, createMapLabels } from "./map-style.mjs";
-import { bearing, clamp, fitSpan, panTarget, zoomSpan } from "./map-camera.mjs";
+import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 
-const DEFAULT_ELEVATION = 65;
 const RADIANS = Math.PI / 180;
 
 function shapeFor(T, polygon, project) {
@@ -63,7 +62,8 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
         const box = raw.boundingBox;
         const x = (box.min.x + box.max.x) / 2;
         const z = (box.min.z + box.max.z) / 2;
-        const key = layer + ":" + material + ":" + Math.floor(x / 180) + ":" + Math.floor(z / 180);
+        const cell=context?500:180;
+        const key = layer + ":" + material + ":" + Math.floor(x / cell) + ":" + Math.floor(z / cell);
         if (!chunks.has(key)) chunks.set(key, { layer, material, entries: [] });
         chunks.get(key).entries.push({ geometry: raw, feature });
     }
@@ -80,7 +80,7 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
                     depth: height(feature.properties.tags).value, bevelEnabled: false
                 }) : new T.ShapeGeometry(shape);
             mesh.rotateX(-Math.PI / 2);
-            if (layer !== "building") mesh.translate(0,context?-.18:.03,0);
+            if (layer !== "building") mesh.translate(0,context?(layer==="water"?-.17:-.22):.03,0);
             add(mesh, layer, feature,material);
         }
 
@@ -124,7 +124,7 @@ function makeBatches(T, world, materialFor, groupFor, context=false) {
             positions.set(position.array, cursor * 3);
             normals.set(geometry.getAttribute("normal").array, cursor * 3);
             cursor += position.count;
-            faces.push({ end: cursor / 3, feature: entry.feature });
+            if(!context)faces.push({ end: cursor / 3, feature: entry.feature });
             geometry.dispose();
         }
         const merged = new T.BufferGeometry();
@@ -209,10 +209,20 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         scene.add(floor);floors.push(floor);
     }
     const features=makeBatches(T,world,materialFor,groupFor);
-    const contextColours={road:"#738791",footpath:"#50646e",water:"#344f63",landuse:"#374f44",vegetation:"#42634d",tree:"#456d53","tree-trunk":"#514d40",poi:"#83949e",barrier:"#52636b"};
-    if(world.contextFeatures?.length)makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
-        key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true);
+    // The exterior is a continuous cartographic surface, not a claim of
+    // surveyed land or terrain elevation. Water polygons overlay this base.
+    const contextObjects=[];
+    for(const polygon of parts(world.contextGround||{})){
+        const floor=new T.Mesh(new T.ShapeGeometry(shapeFor(T,polygon,projection.toWorld)),materialFor("#63727c"));
+        floor.rotation.x=-Math.PI/2;floor.position.y=-.27;groupFor("context").add(floor);contextObjects.push(floor);
+    }
+    const contextColours={building:"#99a5ad",road:"#b0bec4",footpath:"#81949c",water:"#476a82",landuse:"#788780",vegetation:"#527760",tree:"#4c805c","tree-trunk":"#655440",poi:"#9baeb6",barrier:"#89969d"};
+    if(world.contextFeatures?.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
+        key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true));
+    const nonReportableObjects=new Set(contextObjects);
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
+    element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
+    element.dataset.regionalContext=world.contextExtended?"extended":"local";
     element.dataset.treeCount=String(world.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length);
     const labels=createMapLabels(element,world);
     // Static transparent holographic wall, without an additional animation loop.
@@ -257,13 +267,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     selection.renderOrder = 110;
     scene.add(selection);
 
+    const preset=mapPreset(options.reportPicker);
+    const wardVertices=points(world.ward.geometry).map(projection.toWorld);
     let target = [0, 0];
-    let heading = 0;
-    let elevation = DEFAULT_ELEVATION;
+    let heading = preset.bearing;
+    let elevation = preset.elevation;
     let span = 1000;
     let frame = 0;
     let disposed = false;
-    let needsInitialFit = false;
+    let needsInitialFit = false,homeFit=true,lastWidth=0,lastHeight=0;
     let openIssue = () => {};
     let gesture = null;
     const pointers = new Map();
@@ -275,6 +287,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function maximumSpan() {
         const size = viewport();
+        if(world.contextBounds){const [w,s,e,n]=world.contextBounds,a=projection.toWorld([w,n]),b=projection.toWorld([e,s]);return Math.max(fitWardCamera(wardVertices,size.width,size.height,{bearing:heading,elevation}).span,fitSpan(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),size.width,size.height,heading,elevation));}
         return Math.max(12000, fitSpan(extentWidth, extentDepth, size.width, size.height) * 2);
     }
 
@@ -291,12 +304,13 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     function render() {
         frame = 0;
         if (disposed || !element.clientWidth || !element.clientHeight) return;
-        if (needsInitialFit) {
+        if (needsInitialFit || (homeFit&&(element.clientWidth!==lastWidth||element.clientHeight!==lastHeight))) {
             const visible = viewport();
-            span = fitSpan(extentWidth, extentDepth, visible.width, visible.height, heading, elevation);
+            const fit=fitWardCamera(wardVertices,visible.width,visible.height,{bearing:heading,elevation});
+            target=fit.target;span=fit.span;
             needsInitialFit = false;
         }
-        const size = viewport();
+        const size = viewport();lastWidth=size.width;lastHeight=size.height;
         renderer.setSize(size.width, size.height, false);
         const aspect = size.width / size.height;
         camera.left = -span * aspect / 2;
@@ -312,6 +326,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         camera.lookAt(target[0], 0, target[1]);
         camera.updateProjectionMatrix();
 
+        element.dataset.bearing=String(Math.round(bearing(heading)));
+        element.dataset.elevation=String(Math.round(elevation));
         const markerSize = clamp(span / size.height * 5, 1.3, 60);
         for (const marker of markers.children) marker.scale.setScalar(markerSize);
         selection.scale.setScalar(markerSize * 1.2);
@@ -328,46 +344,47 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function fit() {
-        target = [0, 0];
-        heading = 0;
-        elevation = DEFAULT_ELEVATION;
+        homeFit=true;target = [0, 0];
+        heading = preset.bearing;
+        elevation = preset.elevation;
         if (!element.clientWidth || !element.clientHeight) {
             needsInitialFit = true;
             return;
         }
         needsInitialFit = false;
         const size = viewport();
-        span = fitSpan(extentWidth, extentDepth, size.width, size.height, heading, elevation);
+        const fit=fitWardCamera(wardVertices,size.width,size.height,preset);
+        target=fit.target;span=fit.span;
         draw();
     }
 
     function zoom(steps) {
-        span = zoomSpan(span, steps, maximumSpan());
+        homeFit=false;span = zoomSpan(span, steps, maximumSpan());
         draw();
     }
 
     function rotate(degrees) {
-        heading = bearing(heading + degrees);
+        homeFit=false;heading = bearing(heading + degrees);
         draw();
     }
 
     function north() {
-        heading = 0;
+        homeFit=false;heading = 0;
         draw();
     }
 
     function tilt() {
-        elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
+        homeFit=false;elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
         draw();
     }
 
     function setView(view) {
         if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
-        needsInitialFit = false;
+        needsInitialFit = false;homeFit=false;
         target = projection.toWorld(view.centre);
         span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
-        heading = view.is3d ? bearing(view.bearing || 0) : 0;
-        elevation = view.is3d ? clamp(view.elevation || DEFAULT_ELEVATION, 35, 85) : DEFAULT_ELEVATION;
+        heading = view.is3d ? bearing(view.bearing || 0) : preset.bearing;
+        elevation = view.is3d ? clamp(view.elevation || preset.elevation, 35, 85) : preset.elevation;
         draw();
     }
 
@@ -397,7 +414,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function pan(dx, dy) {
-        target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
+        homeFit=false;target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
         draw();
     }
 
@@ -418,8 +435,10 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         }
 
         const visible = features.filter(mesh => mesh.parent.visible);
-        const hit = ray.intersectObjects([...visible, ...floors], false).find(hit=>insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z])));
-        if (hit) {
+        // Exterior buildings and ground are visible occluders, not pickable
+        // issue assets. Do not click through them to hidden ward geometry.
+        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible)], false)[0];
+        if (hit && !nonReportableObjects.has(hit.object) && insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z]))) {
             selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
         }
     }
@@ -449,7 +468,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         if (pointers.size >= 2) {
             const next = pair();
             if (gesture.kind === "multi") {
-                span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
+                homeFit=false;span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
                 pan(next.x - gesture.x, next.y - gesture.y);
                 heading = bearing(heading - (next.angle - gesture.angle) / RADIANS);
                 draw();
@@ -483,7 +502,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener("wheel", event => {
         event.preventDefault();
-        span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
+        homeFit=false;span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
         draw();
     }, { passive: false });
 
@@ -545,7 +564,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         label: "Three.js 3D",
         getView, setView, fit, zoom, rotate, north, tilt, setLayers, setSelection,
         focus(point) {
-            target = projection.toWorld(point);
+            homeFit=false;target = projection.toWorld(point);
             span = Math.min(span, 160);
             setSelection(point);
             draw();

@@ -9,6 +9,7 @@ const toGeo = point => [point.lng, point.lat];
 export async function leafletMap(element, world, selectPoint, options = {}) {
     const L = await import("../vendor/leaflet/leaflet.esm.js");
     element.dataset.wardBoundary=world?.ward?"outline":"unavailable";
+    element.dataset.bearing="0";element.dataset.elevation="90";
     if(world?.ward&&!world.wardClipped&&world.vectors.features.length)throw Error("Unclipped ward geography");
     const map = L.map(element, {
         preferCanvas: false,
@@ -29,6 +30,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     let needsInitialFit = false;
     const layers = defaultLayers();
     const groups = new Map();
+    map.createPane("ward-context-ground");map.getPane("ward-context-ground").style.zIndex="204";
     map.createPane("ward-ground");map.getPane("ward-ground").style.zIndex="205";
     map.createPane("ward-outline");map.getPane("ward-outline").style.zIndex="410";
     map.createPane("ward-context");map.getPane("ward-context").style.zIndex="215";
@@ -73,7 +75,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     const attribution = world?.synthetic ? "Test geography" :
         '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
     map.attributionControl.addAttribution(attribution);
-    if (world?.vectors.tileDerived) {
+    if (world?.vectors.tileDerived||(world?.contextExtended&&world.regionalContext?.tileDerived)) {
         map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
     }
 
@@ -88,14 +90,22 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         return groups.get(id);
     }
 
-    const contextColours={road:"#738791",footpath:"#50646e",water:"#344f63",landuse:"#42634d",tree:"#456d53",poi:"#83949e"};
-    for(const f of world?.contextFeatures||[]){
-        const layer=f.properties.layer,colour=contextColours[layer]||"#637782",tags=f.properties.tags||{};
-        if(tags.kind==="road_label")continue;
-        L.geoJSON(f,{pane:"ward-context",interactive:false,style:{color:colour,weight:layer==="road"?3:layer==="tree"?2:1,fillColor:colour,fillOpacity:.5},
-            pointToLayer:(_,point)=>L.circleMarker(point,{radius:layer==="tree"?3:2,color:colour,fillColor:colour,fillOpacity:.65,weight:1,interactive:false})}).addTo(group("context"));
+    const contextColours={building:"#a1adb2",road:"#bdc8cc",footpath:"#8da0a8",water:"#476a82",landuse:"#788780",tree:"#4c805c",poi:"#9baeb6",barrier:"#89969d"};
+    if(world?.contextGround)L.geoJSON({type:"Feature",properties:{},geometry:world.contextGround},{pane:"ward-context-ground",interactive:false,style:{stroke:false,fillColor:"#63727c",fillOpacity:1}}).addTo(group("context"));
+    const ordered=["landuse","water","road","footpath","barrier","building","tree","poi"];
+    const contextRows=(world?.contextFeatures||[]).filter(f=>f.properties.tags?.kind!=="road_label").slice().sort((a,b)=>ordered.indexOf(a.properties.layer)-ordered.indexOf(b.properties.layer));
+    if(contextRows.length){
+        // One batched Canvas renderer for the surrounding city avoids thousands
+        // of SVG DOM nodes on tablets while retaining normal 2D ward picking.
+        const renderer=L.canvas({pane:"ward-context",padding:.25});
+        L.geoJSON(contextRows,{pane:"ward-context",renderer,interactive:false,
+            style:f=>{const layer=f.properties.layer,colour=layer==="landuse"&&isVegetation(f)?"#527760":contextColours[layer]||"#83949b";return {color:colour,weight:layer==="road"?Math.max(2,Math.min(6,width(f.properties.tags)*.45)):layer==="tree"?2:1,fillColor:colour,fillOpacity:layer==="building"?.85:1,opacity:1};},
+            pointToLayer:(f,p)=>{const layer=f.properties.layer,colour=contextColours[layer]||"#83949b";return L.circleMarker(p,{renderer,pane:"ward-context",radius:layer==="tree"?3:2,color:colour,fillColor:colour,fillOpacity:.85,weight:1,interactive:false});}
+        }).addTo(group("context"));
     }
     element.dataset.contextCount=String(world?.contextFeatures?.length||0);
+    element.dataset.contextBuildingCount=String(world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
+    element.dataset.regionalContext=world?.contextExtended?"extended":world?.ward?"local":"unavailable";
     element.dataset.treeCount=String(world?.vectors.features.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length||0);
     for (const feature of world?.vectors.features || []) {
         const layer = feature.properties.layer;

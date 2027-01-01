@@ -110,6 +110,8 @@ try {
     if (verifiedSnapshot) {
         assert.equal(await page.locator("#mode3d").getAttribute("aria-pressed"), "true");
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
+        assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
+        assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
         await page.locator("#mode2d").click();
         await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet") && document.querySelector("#page-map").getAttribute("aria-busy") === "false");
     }
@@ -146,8 +148,9 @@ try {
         const zoomed = await resolution(page);
         await page.locator("#map-zoom-out").click();
         await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) > previous, zoomed);
+        const heading=Number(await page.locator("#map").getAttribute("data-bearing"));
         await page.locator("#map-rotate-right").click();
-        await page.waitForFunction(() => document.querySelector("#map-bearing").textContent.includes("30"));
+        await page.waitForFunction(v=>Number(document.querySelector("#map").dataset.bearing)===(v+30)%360,heading);
         await page.locator("#map-north").click();
         await page.waitForFunction(() => document.querySelector("#map-bearing").textContent === "0° N");
         const tilt = await page.locator("#map-tilt").textContent();

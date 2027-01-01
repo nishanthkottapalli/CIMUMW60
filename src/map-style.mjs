@@ -66,7 +66,7 @@ export function mapLabelCandidates(world){
         if(!name||!["road","footpath","poi","landuse","building","infrastructure"].includes(f.properties.layer))continue;
         const layer=f.properties.layer,road=layer==="road"||tags.kind==="road_label";
         const major=["motorway","trunk","primary","secondary","tertiary"].includes(tags.highway);
-        const publicPlace=layer==="landuse"&&isVegetation(f)||!!tags.public_transport||["station","halt"].includes(tags.railway)||["school","hospital","police","fire_station","marketplace","college","university","bus_station","place_of_worship","library"].includes(tags.amenity)||["park","school","hospital","railway","bus","college","town_hall"].includes(tags.kind);
+        const publicPlace=tags.kind==="neighbourhood"||layer==="landuse"&&isVegetation(f)||!!tags.public_transport||["station","halt"].includes(tags.railway)||["school","hospital","police","fire_station","marketplace","college","university","bus_station","place_of_worship","library"].includes(tags.amenity)||["park","school","hospital","railway","bus","college","town_hall"].includes(tags.kind);
         const vertices=points(f.geometry);if(!vertices.length)continue;
         let point=vertices[Math.floor(vertices.length/2)],length=0;
         for(const line of lines(f.geometry)){
@@ -74,7 +74,7 @@ export function mapLabelCandidates(world){
             if(l>length){length=l;let travelled=0;for(let i=1;i<line.length;i++){const d=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);if(d&&travelled+d>=l/2){const t=(l/2-travelled)/d;point=[line[i-1][0]+(line[i][0]-line[i-1][0])*t,line[i-1][1]+(line[i][1]-line[i-1][1])*t];break;}travelled+=d;}}
         }
         const priority=road?(major?5:4):publicPlace?3:layer==="poi"?1:0;
-        const score=priority*10+Math.min(9,length*1000)+(f.properties.context?0:.1);
+        const score=priority*10+Math.min(9,length*1000)+(f.properties.context?(f.properties.regional?0:1):3);
         const key=name.toLocaleLowerCase();if(!names.has(key)||score>names.get(key).score)names.set(key,{name,point,layer,priority,score,context:!!f.properties.context,road});
     }
     return [...names.values()].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).slice(0,1000);

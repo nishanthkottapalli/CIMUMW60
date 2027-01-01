@@ -1,5 +1,6 @@
 /** Presentation geography: do not mutate the acquisition snapshot or report coordinates. */
 import {bounds, points, parts, lines, membership, buffered} from "./geography.mjs";
+import {regionExtent} from "./mumbai-context.mjs";
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const equal=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-10;
@@ -67,33 +68,54 @@ export function clipWardWorld(world, intersection){
     return {...world,wardClipped:true,boundaryOnly:features.length===0,
         vectors:{...world.vectors,features,warnings:[...(world.vectors.warnings||[]),...warnings]}};
 }
-/** Separate orientation-only context from jurisdiction. The acquisition bounds
- * are not a ward and the original electoral geometry is never expanded.
+/** Separate local detail and regional orientation geometry from jurisdiction.
+ * Partition at the known core extent to avoid duplicate OSM/tile surfaces.
+ * The outer extent is a coverage rectangle, never a new ward boundary.
  */
+const rect=([w,s,e,n])=>[[[w,s],[e,s],[e,n],[w,n],[w,s]]];
+const intersectionBox=(a,b)=>[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
+const validBox=b=>b[0]<b[2]&&b[1]<b[3];
+const containsBox=(a,b)=>a[0]<=b[0]&&a[1]<=b[1]&&a[2]>=b[2]&&a[3]>=b[3];
+function contextCandidate(f){
+    const {layer,tags}=f.properties,kind=f.geometry.type;
+    if(["road","footpath","barrier"].includes(layer))return lines(f.geometry).length>0;
+    if(["building","landuse"].includes(layer))return parts(f.geometry).length>0;
+    if(layer==="water")return !!(lines(f.geometry).length||parts(f.geometry).length);
+    if(layer==="tree")return kind==="Point"||lines(f.geometry).length>0;
+    return layer==="poi"&&kind==="Point"&&!!(tags?.name||tags?.["name:en"]);
+}
+function outsideFeatures(world,boolean,features,extent,polygons,regional=false){
+    if(!polygons.length)return [];
+    const mask={type:"Feature",properties:{context:true},geometry:{type:"MultiPolygon",coordinates:polygons}};
+    const clipped=clipWardWorld({...world,ward:mask,bounds:extent,vectors:{...world.vectors,features:features.filter(contextCandidate)}},boolean.intersection);
+    return clipped.vectors.features.filter(f=>f.geometry.type!=="Point"||membership(f.geometry.coordinates,world.ward)==="outside")
+        .map(f=>({...f,properties:{...f.properties,context:true,regional}}));
+}
 export function contextualWardWorld(world,boolean){
     const interior=world?.ward?clipWardWorld({...world,vectors:{...world.vectors,features:world.vectors.features.filter(f=>f.properties.reviewedScope!=="context")}},boolean.intersection):null;
     if(!interior)return null;
     const requested=buffered(world.ward,300);
     const actual=world.contextExtent||buffered(world.ward,80);
-    const extent=[Math.max(requested[0],actual[0]),Math.max(requested[1],actual[1]),
-        Math.min(requested[2],actual[2]),Math.min(requested[3],actual[3])];
-    if(extent[0]>=extent[2]||extent[1]>=extent[3])return {...interior,contextFeatures:[]};
-    const [w,s,e,n]=extent;
-    const rectangle=[[[w,s],[e,s],[e,n],[w,n],[w,s]]];
-    const outside=boolean.difference([rectangle],parts(world.ward.geometry));
-    if(!outside.length)return {...interior,contextFeatures:[]};
-    const mask={type:"Feature",properties:{context:true},geometry:{type:"MultiPolygon",coordinates:outside}};
-    const candidates=world.vectors.features.filter(f=>{
-        const {layer,tags}=f.properties,kind=f.geometry.type;
-        if(["road","footpath","water"].includes(layer))return lines(f.geometry).length||layer==="water"&&parts(f.geometry).length;
-        if(layer==="tree")return kind==="Point"||lines(f.geometry).length;
-        if(layer==="landuse")return ["park","garden","wood","forest","grass","grassland","scrub","wetland","village_green","recreation_ground"].some(v=>Object.values(tags||{}).includes(v));
-        return layer==="poi"&&!!(tags?.name||tags?.["name:en"]);
-    });
-    const clipped=clipWardWorld({...world,ward:mask,bounds:extent,vectors:{...world.vectors,features:candidates}},boolean.intersection);
-    const contextFeatures=clipped.vectors.features.filter(f=>f.geometry.type!=="Point"||membership(f.geometry.coordinates,world.ward)==="outside")
-        .map(f=>({...f,properties:{...f.properties,context:true}}));
-    return {...interior,contextFeatures,contextBounds:extent};
+    const local=intersectionBox(requested,actual);
+    if(!validBox(local))return {...interior,contextFeatures:[],contextBounds:null,contextGround:null};
+    const boundary=parts(world.ward.geometry);
+    const localOutside=boolean.difference([rect(local)],boundary);
+    const localFeatures=outsideFeatures(world,boolean,world.vectors.features,local,localOutside);
+    let extent=local,contextFeatures=localFeatures,extended=false;
+    const region=world.regionalContext;
+    if(region){
+        const wide=intersectionBox(regionExtent(world.ward),region.bbox);
+        if(validBox(wide)&&containsBox(wide,local)){
+            // Only use regional detail outside the local source coverage.
+            const exterior=boolean.difference([rect(wide)],[rect(local)],boundary);
+            const extra=outsideFeatures(world,boolean,region.features,wide,exterior,true)
+                .filter(f=>f.geometry.type!=="Point"||!containsBox(local,[...f.geometry.coordinates,...f.geometry.coordinates]));
+            contextFeatures=[...localFeatures,...extra];extent=wide;extended=extra.length>0;
+        }
+    }
+    const ground=boolean.difference([rect(extent)],boundary);
+    return {...interior,contextFeatures,contextBounds:extent,contextExtended:extended,
+        contextGround:ground.length?{type:"MultiPolygon",coordinates:ground}:null};
 }
 export async function wardDisplayWorld(world){
     if(!world?.ward)return null;

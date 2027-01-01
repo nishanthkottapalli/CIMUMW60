@@ -84,6 +84,6 @@ export function mergeApprovedGeography(world,release){
     const features=release.assets.map(a=>({type:"Feature",id:a.id,geometry:a.geometry,
         properties:{layer:a.layer,tags:Object.fromEntries(Object.entries(a.attributes).map(([k,v])=>[k,String(v)])),reviewed:true,reviewedScope:a.scope,source:a.source}}));
     return {...world,geographicRelease:release,boundaryOnly:existing.length+features.length===0,
-        contextExtent:features.some(f=>f.properties.reviewedScope==="context")?buffered(world.ward,300):world.contextExtent,
+        contextExtent:world.contextExtent|| (features.some(f=>f.properties.reviewedScope==="context")?buffered(world.ward,300):undefined),
         vectors:{...world.vectors,features:[...existing,...features]}};
 }
