@@ -7,7 +7,8 @@
     let map = null, marker = null, boundaryLayer = null, wardFeature = null;
     let vectorLayer = null, vectorBounds = null, namedPlaces = [], mapLoading = false;
     let mapObserver = null;
-    let requestedCategory = null;
+    let requestedCategory = null, sharedPicker = null, sharedLoading = false;
+    let selectionSource = "Selected point", selectionAccuracy = null;
     const evaluation = typeof EVALUATION_TRANSPORT !== "undefined" && EVALUATION_TRANSPORT;
     const statusLabels = {
         exported:"Package downloaded — not submitted",received:"Received — awaiting human review",under_review:"Under review",
@@ -40,7 +41,7 @@
     function say(text) { $("message").textContent = text; }
     function sync() {
         $("report-fields").disabled = busy || !!pending || !config?.accepting;
-        $("send").disabled = busy || !config?.accepting || (evaluation && !wardFeature);
+        $("send").disabled = busy || !config?.accepting || (evaluation && (!wardFeature || sharedLoading));
         $("send").textContent = evaluation ? "Download report package" : pending ? "Retry same submission" : "Send anonymously";
         $("clear-report").disabled = busy;
     }
@@ -135,6 +136,8 @@
     function setLocation(lat,lon,source="Selected point",accuracy=null) {
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
         $("lat").value = lat.toFixed(6);$("lon").value = lon.toFixed(6);
+        selectionSource=source;selectionAccuracy=accuracy;
+        sharedPicker?.setSelection([Number($("lon").value),Number($("lat").value)]);
         if (map) {
             marker?.remove();
             marker = L.circleMarker([lat,lon],{
@@ -145,21 +148,28 @@
         selectionStatus(lat,lon,source,accuracy);
     }
 
+    function currentSelection() {
+        if (!$("lat").value.trim() || !$("lon").value.trim()) return null;
+        const point=[Number($("lon").value),Number($("lat").value)];
+        return point.every(Number.isFinite)&&Math.abs(point[0])<=180&&Math.abs(point[1])<=90?point:null;
+    }
+
     function manualLocation() {
         if (!$("lat").value.trim() || !$("lon").value.trim()) {
-            marker?.remove();marker=null;
+            marker?.remove();marker=null;sharedPicker?.setSelection(null);
             $("pin-status").textContent="Tap the map or enter the issue coordinates.";
             $("pin-status").classList.remove("pin-outside");
             return;
         }
         const lat=Number($("lat").value),lon=Number($("lon").value);
         if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
-            marker?.remove();marker=null;$("pin-status").textContent="Invalid coordinates.";return;
+            marker?.remove();marker=null;sharedPicker?.setSelection(null);$("pin-status").textContent="Invalid coordinates.";return;
         }
         setLocation(lat,lon,"Manual coordinates");
     }
 
     function fitMap() {
+        if(sharedPicker){sharedPicker.fit();return;}
         if(!map)return;
         map.invalidateSize({pan:false});
         const bounds=boundaryLayer?.getBounds() || vectorBounds;
@@ -218,6 +228,7 @@
     }
 
     function searchMappedPlaces() {
+        if(sharedPicker){sharedPicker.search();return;}
         const query=$("place-search").value.trim().toLocaleLowerCase(), list=$("place-results");
         list.replaceChildren();
         if(query.length<2)return;
@@ -260,6 +271,49 @@
         }));
     }
     async function initMap() {
+        if(sharedLoading || mapLoading)return;
+        if(sharedPicker){await sharedPicker.load();return;}
+        // Static evaluation uses exactly the main application's local renderer
+        // modules. A future Apps Script deployment can use the same published
+        // public modules when its sandbox/network permits them.
+        sharedLoading=true;sync();
+        try{
+            const source=evaluation?"./src/report-picker.mjs":
+                "https://nishanthkottapalli.github.io/CIMUMW60/src/report-picker.mjs";
+            const {createReportPicker}=await import(source);
+            if(map){mapObserver?.disconnect();map.remove();map=null;marker=null;}
+            sharedPicker=createReportPicker({
+                onSelect:point=>setLocation(point[1],point[0]),
+                onBoundary:boundary=>{
+                    wardFeature=boundary;
+                    const point=currentSelection();
+                    if(point)selectionStatus(point[1],point[0],selectionSource,selectionAccuracy);
+                    sync();
+                },
+                getSelection:currentSelection,
+                canSelect:()=>!busy&&!pending,
+                onBusy:value=>{sharedLoading=value;sync();}
+            });
+            await sharedPicker.load();
+        }catch{
+            sharedPicker=null;
+            // Self-contained Leaflet outline fallback if a module could not
+            // load. No raster requests or external marker icons.
+            $("report-mode3d").disabled=true;
+            $("report-mode2d").disabled=true;
+            $("report-mode2d").setAttribute("aria-pressed","true");
+            $("report-mode3d").setAttribute("aria-pressed","false");
+            $("report-engine").textContent="Leaflet 2D";
+            $("report-map-navigation").hidden=true;
+            $("report-map-indicators").hidden=true;
+            $("report-attribution").hidden=true;
+            $("report-map-fallback").textContent="Shared 3D map could not load. Showing available 2D geography.";
+            $("report-map-fallback").hidden=false;
+            await initMap2D();
+        }finally{sharedLoading=false;sync();}
+    }
+
+    async function initMap2D() {
         if (mapLoading) return;
         mapLoading=true;
         $("map-status").textContent="Loading available ward geography…";
@@ -391,7 +445,7 @@
     }
     async function send(event) {
         event.preventDefault();
-        if(busy || !config?.accepting)return;
+        if(busy || !config?.accepting || (evaluation && sharedLoading))return;
         busy=true;sync();
         try {
             if(!pending){
@@ -445,10 +499,10 @@
     $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say(evaluation?"Report reference copied.":"Tracking code copied.");}catch{$("receipt-code").select();}};
     $("locate").onclick=()=>{
         if(!navigator.geolocation){say("Location access unavailable. Select the map point manually.");return;}
-        navigator.geolocation.getCurrentPosition(position=>{if(busy||pending)return;setLocation(position.coords.latitude,position.coords.longitude,"GPS",position.coords.accuracy);map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+        navigator.geolocation.getCurrentPosition(position=>{if(busy||pending)return;setLocation(position.coords.latitude,position.coords.longitude,"GPS",position.coords.accuracy);if(sharedPicker)sharedPicker.focus([position.coords.longitude,position.coords.latitude]);else map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});
     };
     $("fit").onclick=fitMap;
-    $("centre-pin").onclick=()=>{if(map&&$("lat").value&&$("lon").value){manualLocation();if(marker)map.setView(marker.getLatLng(),18,{animate:false});}};
+    $("centre-pin").onclick=()=>{const point=currentSelection();if(!point)return;if(sharedPicker){sharedPicker.focus(point);selectionStatus(point[1],point[0],selectionSource,selectionAccuracy);}else if(map){manualLocation();if(marker)map.setView(marker.getLatLng(),18,{animate:false});}};
     async function attachPhoto(event) {
         const file=event.currentTarget.files[0];removePhoto();if(!file||!category?.media)return;
         const version=editVersion;

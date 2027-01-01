@@ -85,3 +85,7 @@ separate future production backend. No online evaluation gateway is deployed.
 ## v0.5.4 — vector-only map repair
 
 The public map and evaluation pin picker no longer request OSM raster tiles. The reporter draws road lines, building footprints, land-use and water from the verified public snapshot. Point tags do not create image markers. Named-place search is local and GPS remains optional. A missing outline is explicit; supervised export requires verified ward membership. Google reporting source uses the same tile-free pin UI; live Google deployment remains deferred.
+
+## v0.5.5 — report picker and civic pictograms
+
+The evaluation report uses the main application's Three.js renderer by default, with Leaflet fallback when WebGL or vectors are unavailable. The selected coordinate is independent of the renderer. Camera and existing-photo choices use distinct labelled SVG pictograms; all 21 categories share one vector symbol set and concrete descriptions. The future Google-hosted report can load the same public renderer modules, with its bundled 2D outline fallback if its sandbox cannot import them. Live Google deployment is not part of this release.

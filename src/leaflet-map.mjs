@@ -69,6 +69,12 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
     }
 
+    if(options.reportPicker){
+        for(const [id,z] of Object.entries({landuse:310,water:320,building:330,roadCasing:340,road:350,footpath:360,boundary:410,selection:650})){
+            map.createPane("picker-"+id);map.getPane("picker-"+id).style.zIndex=String(z);
+        }
+    }
+
     function group(id) {
         if (!groups.has(id)) groups.set(id, L.layerGroup().addTo(map));
         return groups.get(id);
@@ -77,14 +83,18 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     for (const feature of world?.vectors.features || []) {
         const layer = feature.properties.layer;
         const colour = COLOURS[layer] || "#8a999b";
+        if(options.reportPicker&&layer==="road")L.geoJSON(feature,{pane:"picker-roadCasing",interactive:false,style:{color:"#a6a7a9",weight:5,opacity:1}}).addTo(group(layer));
+        const pickerStyle={landuse:{color:"#c8d3c4",weight:.6,fillColor:"#e0e9d9",fillOpacity:1},water:{color:"#a9c5d8",weight:1.5,fillColor:"#cddfe9",fillOpacity:1},building:{color:"#969a9d",weight:.65,fillColor:"#c8cace",fillOpacity:.9},road:{color:"#ffffff",weight:3,opacity:1},footpath:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}};
         const geometry = L.geoJSON(feature, {
+            ...(options.reportPicker&&pickerStyle[layer]?{pane:"picker-"+layer}:{}),
             bubblingMouseEvents: false,
             style: {
                 color: layer === "road" ? "#b1b4ad" : colour,
                 weight: layer === "road" ? 4 : 1,
                 fillColor: colour,
                 fillOpacity: 0.78,
-                bubblingMouseEvents: false
+                bubblingMouseEvents: false,
+                ...(options.reportPicker?pickerStyle[layer]:{})
             },
             pointToLayer: (_, point) => L.circleMarker(point, {
                 radius: layer === "tree" ? 3 : 4,
@@ -106,7 +116,8 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     if (world?.ward) {
         L.geoJSON(world.ward, {
             interactive: false,
-            style: { color: "#087d79", weight: 3, dashArray: "7 5", fillOpacity: 0.025 }
+            ...(options.reportPicker?{pane:"picker-boundary"}:{}),
+            style: { color: "#087d79", weight: 3, dashArray: "7 5", fillOpacity: options.reportPicker?0:0.025 }
         }).addTo(group("boundary"));
     }
     groups.set("issues", issueGroup);
@@ -124,7 +135,8 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         selectionGroup.clearLayers();
         if (!point) return;
         L.circleMarker(toLatLng(point), {
-            radius: 9, color: "#ffffff", weight: 3, fillColor: "#087d79",
+            ...(options.reportPicker?{pane:"picker-selection"}:{}),
+            radius: 9, color: "#ffffff", weight: 3, fillColor: options.selectionColour || "#087d79",
             fillOpacity: 1, interactive: false
         }).addTo(selectionGroup).bringToFront();
     }

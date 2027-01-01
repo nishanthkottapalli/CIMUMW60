@@ -212,7 +212,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     const selection = new T.Mesh(
         new T.SphereGeometry(1, 12, 8),
-        new T.MeshBasicMaterial({ color: 0x087d79, depthTest: false })
+        new T.MeshBasicMaterial({ color: options.selectionColour || 0x087d79, depthTest: false })
     );
     selection.visible = false;
     selection.renderOrder = 110;

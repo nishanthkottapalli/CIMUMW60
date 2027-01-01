@@ -37,7 +37,7 @@ if (publicBuild) {
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
-        "src/maps.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
+        "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
         "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
         "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
