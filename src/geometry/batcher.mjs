@@ -49,7 +49,8 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
                 const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource,textures:model.appearance.textures}}};
                 for(const item of model.items)add(item.geometry,layer,rendered,materialKey(item.material,item.texture));
             }else {
-                const surface=road?materialKey(roadMaterial("road-area",road.bridge),road.surface.kind):materialKey(material,material==="mangrove"?"mangrove-canopy":material==="vegetation"?"canopy":null);
+                const roadArea=road?.foot?"footpath-area":road?.surface.evidence==="mapped surface class"?"road-area":"road-area-estimated";
+                const surface=road?materialKey(roadMaterial(roadArea,road.bridge),road.surface.kind):materialKey(material,material==="mangrove"?"mangrove-canopy":material==="vegetation"?"canopy":null);
                 const style=depthStyle(surface);
                 add(surfaceGeometry(T,polygon,project,terrain,style.order===30?.06:style.offset),layer,feature,surface);
             }

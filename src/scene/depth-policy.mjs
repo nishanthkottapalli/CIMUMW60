@@ -28,7 +28,7 @@ export function sceneHeightRange(meshes){
  * not a road, bridge or terrain measurement.
  */
 const strata={ground:0,landuse:1,vegetation:2,mangrove:3,water:4,footpath:6,
-    "road-edge":7,"road-unpaved":8,"road-construction":8,"road-local":9,"road-area":10,"road-major":11};
+    "footpath-area":6.2,"road-edge":7,"road-unpaved":8,"road-construction":8,"road-area-estimated":8.5,"road-local":9,"road-major":11,"road-area":12};
 export function depthStyle(material){
     // Bridge-specific materials share their base colour but render above
     // ordinary road surfaces. A tunnel is never rendered as surface asphalt.

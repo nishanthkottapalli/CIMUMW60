@@ -67,6 +67,15 @@ jobs:
       - run: node tests/mesh-stream-browser.mjs
       - run: node tests/botanical-browser.mjs
       - run: node tests/urban-materials-browser.mjs
+      - run: node tests/closeup-browser.mjs
+      - name: Retain close-up rendering regression
+        if: github.event_name == 'pull_request' && github.head_ref == 'v0.7.0-rc.5-geographic-quality'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: closeup-render-preview
+          path: build/closeup-preview/
+          retention-days: 3
       - name: Retain actual synthetic urban materials render
         if: github.event_name == 'pull_request' && github.head_ref == 'v0.7.0-rc.4-urban-materials'
         continue-on-error: true

@@ -46,16 +46,14 @@ export function buildingMeshes(T,polygon,project,tags,terrain,identity="",exposu
         let signed=0;
         for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];signed+=a[0]*b[1]-b[0]*a[1];}
         const path=((ri===0&&signed<0)||(ri>0&&signed>0))?ring.slice().reverse():ring;
-        let distance=0;
         for(let i=0;i<path.length;i++){
             const a=path[i],b=path[(i+1)%path.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
             if(length<1e-7)continue;
             const ah=ground+plan.heightAt(a),bh=ground+plan.heightAt(b);
-            const p=[a[0],base,a[1]],q=[b[0],base,b[1]],r=[b[0],bh,b[1]],s=[a[0],ah,a[1]];
             // UV.x is metres; UV.y is floor units, so windows align with levels.
             // Fit an integral number of representative bays to each wall;
             // no partial window from the adjacent wall wraps around a corner.
-            const u=facadePhase,v=facadePhase+Math.max(1,Math.round(length/3))*3,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
+            const u=facadePhase,v=facadePhase+Math.max(1,Math.round(length/3))*3;
             const clipped=exposure?.wall(a,b,base,ah,bh);
             if(clipped===null||clipped===undefined){
                 // Use the same triangulation path for retail and plain walls.
@@ -95,7 +93,6 @@ export function buildingMeshes(T,polygon,project,tags,terrain,identity="",exposu
                     else emit(tri,false);
                 }
             }
-            distance+=length;
         }
     }
     for(const patch of plan.patches){

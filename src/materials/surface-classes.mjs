@@ -21,4 +21,4 @@ export function roadSurfaceClass(tags={},foot=false,unpaved=false,construction=f
 }
 export const materialKey=(base,texture)=>texture?base+"~"+texture:base;
 export function splitMaterial(key){const [base,texture=null]=key.split("~");return {base,texture};}
-export const ROAD_TEXTURE_PRIORITY=Object.freeze({gravel:0,"neutral-surface":0,asphalt:1,"road-concrete":2,pavers:3});
+export const ROAD_TEXTURE_PRIORITY=Object.freeze({gravel:0,"neutral-surface":1,asphalt:2,"road-concrete":3,pavers:4});

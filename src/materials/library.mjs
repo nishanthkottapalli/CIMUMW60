@@ -116,7 +116,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
         const architecture=base.startsWith("building-");
         const botanical=["tree-bark","tree-foliage"].includes(base),green=["vegetation","mangrove"].includes(base);
         const keyColour=base.startsWith("bridge-")?base.slice(7):base;
-        const road=keyColour.startsWith("road-")||keyColour==="footpath";
+        const road=keyColour.startsWith("road-")||keyColour.startsWith("footpath");
         const depth=depthStyle(layer),maps=textures.get(texture);
         const material=new T.MeshStandardMaterial({color:architecture||botanical?"#ffffff":(road?ROAD_COLOURS[texture]:null)||PALETTE[keyColour]||COLOURS[keyColour]||"#aeb8b7",
             vertexColors:architecture||botanical,side:T.DoubleSide,
@@ -143,7 +143,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
                 .replace("#include <map_fragment>",textureFragment)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v6";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v7";
         materials.set(key,material);return material;
     }
     return {get,get textureCount(){return textures.count;},setDetail(settings){textureWeight.value=settings.textures===false?0:1;detailBump=!!settings.facades;contact.value=settings.contact?1:0;updateBumps();},setMode(name){if(Object.hasOwn(SCENE_MODES,name)){mode.value=SCENE_MODES[name];updateBumps();}},
