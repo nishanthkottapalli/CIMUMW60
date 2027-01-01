@@ -9,14 +9,15 @@ export function metres(value, max=600) {
     return Number.isFinite(n)&&n>=0&&n<=max?n:null;
 }
 function levels(value) {
-    const n=metres(value,100);
-    return n===null?null:n;
+    if(typeof value!=="number"&&!(typeof value==="string"&&/^\d+(?:\.\d+)?$/.test(value.trim())))return null;
+    const n=Number(value);
+    return Number.isFinite(n)&&n>=0&&n<=100?n:null;
 }
 export function isBuildingPart(tags={}) {
     return !!tags["building:part"]&&tags["building:part"]!=="no";
 }
 export function buildingSpec(tags={}) {
-    const mapped=metres(tags.height)??metres(tags["building:height"]);
+    const mapped=metres(tags.height)||metres(tags["building:height"]);
     const floorCount=levels(tags["building:levels"]);
     const minLevel=levels(tags["building:min_level"]);
     const sourceMin=metres(tags.min_height)??(minLevel===null?0:minLevel*3);

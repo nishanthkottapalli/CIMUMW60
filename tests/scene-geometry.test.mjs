@@ -29,10 +29,10 @@ test("roads, surfaces, buildings and boundary use common terrain",()=>{
         assert.ok(Math.abs(p.getY(i)-terrain.sample(p.getX(i),p.getZ(i))-.09)<1e-5);
     }
     const building=buildingMeshes(T,[ring],project,{height:"12"},terrain);
-    const wall=building.items.find(item=>item.material==="building-wall").geometry;
-    wall.computeBoundingBox();
-    assert.ok(Math.abs(wall.boundingBox.min.y-5)<1e-6);
-    assert.ok(Math.abs(wall.boundingBox.max.y-17)<1e-6);
+    const facade=building.items.find(item=>item.material==="building-wall").geometry;
+    facade.computeBoundingBox();
+    assert.ok(Math.abs(facade.boundingBox.min.y-5)<1e-6);
+    assert.ok(Math.abs(facade.boundingBox.max.y-17)<1e-6);
     const surface=surfaceGeometry(T,[ring],project,terrain,.03);
     assert.ok(surface.attributes.position.count>6);
     const ward={geometry:{type:"Polygon",coordinates:[ring]}},group=new T.Group();

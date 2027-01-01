@@ -1,5 +1,5 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v064-1";
+const CACHE = "cimumw60-pages-v065-1";
 const SHELL = [
     "./src/scene/assets.mjs",
     "./src/scene/lighting.mjs",

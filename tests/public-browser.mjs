@@ -111,6 +111,7 @@ try {
     if (verifiedSnapshot) {
         assert.equal(await page.locator("#mode3d").getAttribute("aria-pressed"), "true");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
+        assert.ok(Number(await page.locator("#map").getAttribute("data-architecture-count"))>0);
         await page.locator("#map-layers").evaluate(node=>node.open=true);
         await page.locator("#scene-style").selectOption("natural");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"natural");

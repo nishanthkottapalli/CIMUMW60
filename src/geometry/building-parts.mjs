@@ -6,7 +6,7 @@
  * as an explicitly estimated envelope. Stacked parts retain vertical offsets.
  */
 import {bounds,parts,points} from "../geography.mjs";
-import {isBuildingPart,buildingSpec} from "./building-spec.mjs";
+import {isBuildingPart} from "./building-spec.mjs";
 const boxOverlap=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
 function ringArea(ring) {
     // Translate before summing to reduce cancellation in longitude/latitude.

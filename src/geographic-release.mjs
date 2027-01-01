@@ -5,8 +5,10 @@ export const BOUNDARY_REVISION="e7867df1451d09351d4f2d870fe1603e17ca41d4";
 export const FILES=Object.freeze({road:"roads.geojson",footpath:"footpaths.geojson",building:"buildings.geojson",poi:"landmarks.geojson",tree:"trees.geojson",landuse:"vegetation.geojson",infrastructure:"infrastructure.geojson",water:"water.geojson"});
 const TYPES={road:["LineString","MultiLineString"],footpath:["LineString","MultiLineString"],building:["Polygon","MultiPolygon"],poi:["Point"],tree:["Point","LineString","MultiLineString"],landuse:["Polygon","MultiPolygon"],infrastructure:["Point"],water:["LineString","MultiLineString","Polygon","MultiPolygon"]};
 const LICENSES=new Set(["ODbL-1.0","CC0-1.0","CC-BY-4.0","CC-BY-SA-4.0","PDDL-1.0","GODL-1.0"]);
-const TEXT=new Set(["name","species","condition","highway","kind","natural","landuse","leisure","surface","building"]);
-const NUM=new Set(["height","diameter_crown","circumference","width","lanes","building:levels"]);
+const TEXT=new Set(["name","species","condition","highway","kind","natural","landuse","leisure","surface","building",
+    "building:part","building:material","building:colour","roof:shape","roof:orientation","roof:material","roof:colour"]);
+const NUM=new Set(["height","diameter_crown","circumference","width","lanes","building:levels",
+    "min_height","building:min_level","roof:height","roof:levels","roof:direction"]);
 const ensure=(v)=>{if(!v)throw Error("Invalid reviewed geographic release");};
 const exact=(v,keys)=>ensure(v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join(" ")===keys.split(" ").sort().join(" "));
 const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -42,9 +44,11 @@ export function validateRelease(value){
         geometry(a.geometry,a.layer);
         sourceRecord(a.source);
         ensure(a.attributes&&typeof a.attributes==="object"&&!Array.isArray(a.attributes));
+        const architecture=new Set(["building:part","building:material","building:colour","roof:shape","roof:orientation","roof:material","roof:colour","min_height","building:min_level","roof:height","roof:levels","roof:direction"]);
         for(const [k,v] of Object.entries(a.attributes)){
+            if(architecture.has(k))ensure(a.layer==="building");
             if(TEXT.has(k))ensure(safeText(v));
-            else if(NUM.has(k))ensure(number(v,0,600));
+            else if(NUM.has(k))ensure(number(v,0,k==="roof:direction"?360:k==="roof:height"?150:k==="building:min_level"||k==="roof:levels"?100:600));
             else if(k==="osm_ref"){ensure(typeof v==="string"&&/^(node|way|relation)\/[1-9][0-9]{0,17}$/.test(v)&&!refs.has(v));refs.add(v);}
             else ensure(false);
         }

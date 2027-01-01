@@ -448,7 +448,9 @@ function renderData() {
         ["Mapped tree points", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type==="Point").length],
         ["Mapped tree rows", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type!=="Point").length],
         ["Context features", state.world?.contextFeatures?.length||0],
-        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0]
+        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0],
+        ["Mapped building parts",state.world?.architecture?.stats.parts||0],
+        ["3D building envelopes",state.world?.architecture?.stats.rendered||0]
     ]) {
         const stat = node("div", undefined, "geo-stat");
         stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
