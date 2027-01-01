@@ -137,6 +137,7 @@ try{
         await page.locator("#place-search").fill("Fixture school");
         assert.equal(await page.locator("#place-results button").count(),1);
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
+        assert.ok(Number(await page.locator("#map").getAttribute("data-tree-instances"))>=2);
         assert.ok(Number(await page.locator("#map").getAttribute("data-context-count"))>=3);
         assert.equal(await page.locator("#map").getAttribute("data-context-building-count"),"1");
         assert.equal(await page.locator("#map").getAttribute("data-regional-context"),"local");

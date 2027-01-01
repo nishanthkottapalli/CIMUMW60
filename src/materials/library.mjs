@@ -6,7 +6,7 @@ import {makeWardMask} from "./ward-mask.mjs";
 
 export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5});
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
-    vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-trunk":"#826a49",ground:"#bdc4b0",
+    vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-conifer":"#3f6842","tree-palm":"#618d46","tree-trunk":"#826a49",ground:"#bdc4b0",
     "road-major":"#bfc1b9","road-local":"#a5aaa7","road-edge":"#777f7c","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#a3a8a6"};
 const vertexCommon=`
 varying vec3 vUrbanPosition;
@@ -101,11 +101,11 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
         material.onBeforeCompile=shader=>{
             Object.assign(shader.uniforms,uniforms);
             shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\n"+vertexCommon)
-                .replace("#include <begin_vertex>","#include <begin_vertex>\nvUrbanPosition=(modelMatrix*vec4(transformed,1.)).xyz;\nvUrbanUv=uv;\nvUrbanNormal=normal;");
+                .replace("#include <begin_vertex>","#include <begin_vertex>\nvec4 urbanLocal=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nurbanLocal=instanceMatrix*urbanLocal;\n#endif\nvUrbanPosition=(modelMatrix*urbanLocal).xyz;\nvUrbanUv=uv;\nvUrbanNormal=normal;");
             shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\n"+fragmentCommon)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v2";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v3";
         materials.set(key,material);return material;
     }
     return {get,setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},

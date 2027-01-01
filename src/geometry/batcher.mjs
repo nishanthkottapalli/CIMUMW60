@@ -3,7 +3,7 @@ import {isVegetation} from "../map-style.mjs";
 import {roadGeometry} from "./roads.mjs";
 import {buildingMeshes} from "./buildings.mjs";
 import {surfaceGeometry} from "./terrain.mjs";
-import {treeMeshes} from "./vegetation.mjs";
+import {treeInstances} from "./vegetation.mjs";
 import {roadSpec} from "./road-spec.mjs";
 
 /** Merge small geographic batches per layer/cell; retain per-face feature identity. */
@@ -55,9 +55,8 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             const [x,z]=project(geometry.coordinates);
             // Tagged OSM junctions and footprint nodes are not buildings/roads.
             if(["road","footpath","building"].includes(layer))continue;
-            if(layer==="tree"){
-                for(const item of treeMeshes(T,tags,x,z,terrain))add(item.geometry,layer,feature,item.material);
-            }else if(tags.kind!=="road_label"){
+            if(layer==="tree")continue; // added by the shared instanced tree catalogue
+            else if(tags.kind!=="road_label"){
                 const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
                 mesh.translate(x,terrain.sample(x,z)+1.2,z);add(mesh,layer,feature,material);
             }
@@ -102,6 +101,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         groupFor(layer).add(mesh);
         meshes.push(mesh);
     }
+    meshes.push(...treeInstances(T,world.vectors.features,project,terrain,materialFor,groupFor,context));
     return meshes;
 }
 

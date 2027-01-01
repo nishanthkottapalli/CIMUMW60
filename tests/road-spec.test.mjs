@@ -4,7 +4,7 @@ import {roadSpec,mappedWidth,roadPixelStyle} from "../src/geometry/road-spec.mjs
 import {worldFromExtent} from "../src/geography.mjs";
 test("road width metadata, hierarchy and structures",()=>{
     assert.equal(mappedWidth("6.5 m"),6.5);
-    assert.equal(mappedWidth("30 ft"),9.144);
+    assert.ok(Math.abs(mappedWidth("30 ft")-9.144)<1e-9);
     assert.equal(mappedWidth("6;8"),null);
     assert.equal(roadSpec({highway:"residential",width:"7 m"}).widthSource,"Mapped width");
     assert.equal(roadSpec({highway:"residential",lanes:"2"}).width,6);

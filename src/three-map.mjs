@@ -16,6 +16,7 @@ import { insideDisplayWard } from "./ward-display.mjs";
 const RADIANS = Math.PI / 180;
 
 function featureAt(hit) {
+    if(hit.instanceId!=null)return hit.object.userData.instances?.[hit.instanceId]||null;
     const faces = hit.object.userData.faces;
     if (!faces || hit.faceIndex == null) return null;
     let first = 0, last = faces.length - 1;
@@ -82,6 +83,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
     element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
     element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
+    element.dataset.treeInstances=String(features.filter(m=>m.isInstancedMesh).reduce((n,m)=>n+m.count,0));
     const nonReportableObjects=new Set(contextObjects);
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
     element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
@@ -427,6 +429,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             clearMarkers();
             const geometries = new Set(), usedMaterials = new Set();
             scene.traverse(object => {
+                if(object.isInstancedMesh)object.dispose();
                 if (object.geometry) geometries.add(object.geometry);
                 if (object.material) usedMaterials.add(object.material);
             });
