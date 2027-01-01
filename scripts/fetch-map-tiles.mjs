@@ -41,11 +41,31 @@ export function styleProperties(layer, properties) {
         };
     }
     if (layer === "transportation") {
-        const kind = String(properties.class || "");
-        if (["rail", "transit", "aerialway", "ferry"].includes(kind)) return null;
-        const foot = ["path", "footway", "pedestrian", "cycleway", "steps"].includes(kind);
+        const sourceClass=String(properties.class||"");
+        const construction=sourceClass.endsWith("_construction");
+        const base=construction?sourceClass.slice(0,-13):sourceClass;
+        const subclass=String(properties.subclass||"");
+        const pathKinds=["path","footway","pedestrian","cycleway","steps","bridleway"];
+        // Railway/public transport platforms and indoor corridors are not surface roads.
+        if(["rail","transit","aerialway","ferry"].includes(base)||
+            ["platform","corridor"].includes(subclass)||["1","yes","true"].includes(String(properties.indoor)))return null;
+        const major=["motorway","trunk","primary","secondary","tertiary"];
+        if(![...major,"minor","service","track","raceway","busway","bus_guideway",...pathKinds].includes(base))return null;
+        const ramp=major.includes(base)&&["1","yes","true"].includes(String(properties.ramp));
+        const kind=base==="path"&&pathKinds.includes(subclass)?subclass:ramp?base+"_link":base;
+        const foot=pathKinds.includes(kind);
         const structure=properties.brunnel==="bridge"?{bridge:"yes"}:properties.brunnel==="tunnel"?{tunnel:"yes"}:{};
-        return {layer:foot?"footpath":"road",tags:{highway:kind||"road",...structure,...names}};
+        const attributes={};
+        // These are source display attributes, never invented raw OSM tags.
+        // OpenMapTiles "paved" is intentionally not translated to asphalt/concrete.
+        if(["paved","unpaved"].includes(properties.surface))attributes.surface=properties.surface;
+        const oneWay=String(properties.oneway);
+        if(["1","yes","true","-1"].includes(oneWay))attributes.oneway=oneWay==="-1"?"-1":"yes";
+        if(["0","no","false"].includes(oneWay))attributes.oneway="no";
+        if(properties.layer!==undefined&&/^-?[0-9]{1,2}$/.test(String(properties.layer)))attributes.layer=String(properties.layer);
+        if(typeof properties.service==="string"&&/^[a-z_]{1,32}$/.test(properties.service))attributes.service=properties.service;
+        if(construction)attributes.construction="yes";
+        return {layer:foot?"footpath":"road",tags:{highway:kind,...structure,...attributes,...names}};
     }
     if (layer === "transportation_name" && names.name && !["rail","transit","aerialway","ferry"].includes(String(properties.class))) return {layer:"poi",tags:{...names,kind:"road_label"}};
     if (layer === "poi" && names.name) return {layer:"poi",tags:{...names,kind:String(properties.class||"place")}};

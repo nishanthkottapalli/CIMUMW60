@@ -66,7 +66,7 @@ function horizontal(kind,x,y,n){
     const coarse=noise(x,y,5,23),grain=noise(x,y,48,11);
     let v=.9,h=.55;
     switch(kind){
-        case "asphalt":v=.77+.19*n-.08*coarse;h=.50+.17*n;break;
+        case "asphalt":v=.80+.16*n+.07*grain-.065*coarse;h=.50+.17*n;break;
         case "neutral-surface":v=.91+.06*n-.035*coarse;h=.55+.04*n;break;
         case "road-concrete":{
             // Do not invent slab joints or concrete plate orientations.
@@ -103,7 +103,7 @@ const HORIZONTAL=new Set(["roof-tile","roof-metal","roof-membrane","roof-concret
 export const TEXTURE_KINDS=Object.freeze([...FACADE,...HORIZONTAL]);
 export function textureScale(kind){
     if(FACADE.has(kind))return {repeat:[1/12,1/4],bump:kind==="glass"?.025:.055,roughness:kind==="glass"?.32:.84};
-    const metres=kind==="pavers"?4:kind==="asphalt"||kind==="gravel"?8:kind==="canopy"||kind==="mangrove-canopy"?18:kind.startsWith("roof-")?9:8;
+    const metres=kind==="pavers"?4:kind==="asphalt"?4:kind==="gravel"?8:kind==="canopy"||kind==="mangrove-canopy"?18:kind.startsWith("roof-")?9:8;
     return {repeat:[1/metres,1/metres],bump:kind==="asphalt"?.009:kind.includes("canopy")?.12:.025,roughness:kind==="roof-metal"?.48:.9};
 }
 export function generateSurfaceMaps(kind,size=SIZE){
