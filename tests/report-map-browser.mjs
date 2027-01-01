@@ -15,7 +15,7 @@ function feature(id,layer,geometry,tags){
 for(let i=0;i<12;i++){
     const x=72.823+i*.0002,y=19.137+i*.0003;
     features.push(feature("road-"+i,"road",{type:"LineString",coordinates:[[i===0?72.8195:72.821,y],[72.829,y]]},{highway:"residential",name:"Fixture street "+i}));
-    features.push(feature("building-"+i,"building",{type:"Polygon",coordinates:[[[x,y],[x+.0001,y],[x+.0001,y+.0001],[x,y+.0001],[x,y]]]},{building:"yes"}));
+    features.push(feature("building-"+i,"building",{type:"Polygon",coordinates:[[[x,y],[x+.0001,y],[x+.0001,y+.0001],[x,y+.0001],[x,y]]]},{building:"yes",...(i===0?{height:"15","roof:shape":"gabled","roof:height":"3","building:colour":"#c0c0bd"}:{})}));
     features.push(feature("point-"+i,i%2?"road":"building",{type:"Point",coordinates:[x,y]},{name:"Tag node "+i}));
 }
 features.push(feature("exterior","road",{type:"LineString",coordinates:[[72.8195,19.14],[72.8196,19.141]]},{highway:"residential",name:"Exterior fixture road"}));
@@ -108,6 +108,7 @@ try{
         assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
+        assert.ok(Number(await page.locator("#map").getAttribute("data-architecture-count"))>0);
         await page.locator("#report-scene-style").selectOption("mono");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"mono");
         await page.locator("#report-scene-style").selectOption("focus");

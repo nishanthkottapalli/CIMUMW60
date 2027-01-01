@@ -25,6 +25,7 @@ uniform float uContextVisible;
 uniform float uExterior;
 uniform float uGround;
 uniform float uBuilding;
+uniform float uArchitecture;
 uniform float uSurface;
 uniform int uSceneMode;
 uniform vec3 uTint;
@@ -35,7 +36,7 @@ bool withinUv(vec2 uv) { return all(greaterThanEqual(uv,vec2(0.))) && all(lessTh
 const colourFragment=`
 vec2 maskUV=geoUv(vUrbanPosition.xz,uMapExtent);
 float ward=withinUv(maskUV)?step(.5,texture2D(uWardMask,maskUV).r):0.;
-if(uGround>.5 && uContextVisible<.5 && ward<.5)discard;
+if((uGround>.5 || uArchitecture>.5) && uContextVisible<.5 && ward<.5)discard;
 vec3 c=diffuseColor.rgb;
 vec2 imageUV=geoUv(vUrbanPosition.xz,uImageExtent);
 // Satellite RGB is only broad horizontal land/water context. Never a facade texture.
@@ -43,15 +44,16 @@ if(uSurface>.5 && uHasImagery>.5 && withinUv(imageUV)) {
     c=mix(c,texture2D(uSatellite,imageUV).rgb,.65);
 }
 if(uBuilding>.5 && abs(vUrbanNormal.y)<.45) {
-    vec2 cell=fract(vUrbanUv/vec2(3.,3.));
-    vec2 aa=max(fwidth(vUrbanUv/vec2(3.,3.)),vec2(.003));
+    vec2 facadeGrid=vUrbanUv/vec2(3.,1.);
+    vec2 cell=fract(facadeGrid);
+    vec2 aa=max(fwidth(facadeGrid),vec2(.003));
     float windowMask=smoothstep(.19-aa.x,.19+aa.x,cell.x)*(1.-smoothstep(.78-aa.x,.78+aa.x,cell.x))
         *smoothstep(.28-aa.y,.28+aa.y,cell.y)*(1.-smoothstep(.79-aa.y,.79+aa.y,cell.y));
     float detail=1.-smoothstep(.08,.45,max(aa.x,aa.y));
     c=mix(c,vec3(.12,.19,.23),windowMask*detail*.78);
 }
 if(uSceneMode==0) {
-    float focus=uGround>.5?ward:1.-uExterior;
+    float focus=(uGround>.5||uArchitecture>.5)?ward:1.-uExterior;
     vec3 context=mix(vec3(grey(c)),vec3(.48,.55,.58),.40);
     c=mix(context,c,focus);
 }else if(uSceneMode==2)c=grey(c)*uTint;
@@ -82,13 +84,16 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
     function get(layer,exterior=false){
         const key=layer+":"+exterior;
         if(materials.has(key))return materials.get(key);
-        const material=new T.MeshStandardMaterial({color:PALETTE[layer]||COLOURS[layer]||"#aeb8b7",
-            side:T.DoubleSide,roughness:layer==="water"?.38:.86,metalness:0});
+        const architecture=layer.startsWith("building-");
+        const material=new T.MeshStandardMaterial({color:architecture?"#ffffff":PALETTE[layer]||COLOURS[layer]||"#aeb8b7",
+            vertexColors:architecture,side:T.DoubleSide,
+            roughness:layer==="water"?.38:layer==="building-glass"?.32:.86,metalness:0});
         const uniforms={
             uWardMask:{value:mask},uSatellite:{value:satellite?.texture||mask},
             uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},
             uHasImagery:{value:satellite?1:0},uContextVisible:contextVisible,uExterior:{value:exterior?1:0},
-            uGround:{value:layer==="ground"?1:0},uBuilding:{value:layer==="building"?1:0},
+            uGround:{value:layer==="ground"?1:0},uBuilding:{value:["building-wall","building-glass"].includes(layer)?1:0},
+            uArchitecture:{value:architecture?1:0},
             uSurface:{value:["ground","landuse","vegetation","water"].includes(layer)?1:0},
             uSceneMode:mode,uTint:{value:new T.Color("#8eb5c5")}
         };
@@ -99,7 +104,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
             shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\n"+fragmentCommon)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v1";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v2";
         materials.set(key,material);return material;
     }
     return {get,setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},

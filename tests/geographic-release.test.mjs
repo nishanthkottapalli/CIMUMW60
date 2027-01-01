@@ -46,3 +46,12 @@ test("only explicit reviewed retirement suppresses linked OSM geometry",()=>{
     assert.equal(mergeApprovedGeography(world,{...release,assets:[],retirements:[retirement]}).vectors.features.length,0);
     assert.throws(()=>validateRelease({...release,assets:[],retirements:[{...retirement,source:{...retirement.source,kind:"model"}}]}));
 });
+
+test("reviewed architectural attributes are scoped to buildings",()=>{
+    const building={...asset,id:"W60-B-0001",layer:"building",
+        geometry:{type:"Polygon",coordinates:[[[72.824,19.14],[72.825,19.14],[72.825,19.141],[72.824,19.14]]]},
+        attributes:{"building:part":"yes","roof:shape":"gabled","roof:height":3,min_height:6,height:15,"building:colour":"#aabbcc","roof:direction":90}};
+    assert.equal(validateRelease({...release,assets:[building]}).assets[0],building);
+    assert.throws(()=>validateRelease({...release,assets:[{...asset,attributes:{"roof:shape":"gabled"}}]}));
+    assert.throws(()=>validateRelease({...release,assets:[{...building,attributes:{"roof:direction":361}}]}));
+});

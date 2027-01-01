@@ -1,7 +1,7 @@
 import {parts,lines,width} from "../geography.mjs";
 import {isVegetation} from "../map-style.mjs";
 import {roadGeometry} from "./roads.mjs";
-import {buildingGeometry} from "./buildings.mjs";
+import {buildingMeshes} from "./buildings.mjs";
 import {surfaceGeometry} from "./terrain.mjs";
 import {treeMeshes} from "./vegetation.mjs";
 
@@ -30,9 +30,11 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         const tags=feature.properties.tags||{};
         const material=layer==="landuse"&&isVegetation(feature)?"vegetation":layer;
         for (const polygon of parts(geometry)) {
-            const mesh = layer==="building" ? buildingGeometry(T,polygon,project,tags,terrain) :
-                surfaceGeometry(T,polygon,project,terrain,layer==="water"?.025:.035);
-            add(mesh, layer, feature,material);
+            if(layer==="building"){
+                const model=buildingMeshes(T,polygon,project,tags,terrain);
+                const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource}}};
+                for(const item of model.items)add(item.geometry,layer,rendered,item.material);
+            }else add(surfaceGeometry(T,polygon,project,terrain,layer==="water"?.025:.035),layer,feature,material);
         }
 
         for (const line of lines(geometry)) {
@@ -61,6 +63,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         const positions = new Float32Array(vertexCount * 3);
         const normals = new Float32Array(vertexCount * 3);
         const uv = new Float32Array(vertexCount * 2);
+        const colors = new Float32Array(vertexCount * 3).fill(1);
         const faces = [];
         let cursor = 0;
         for (const entry of entries) {
@@ -69,6 +72,8 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             const position = geometry.getAttribute("position");
             positions.set(position.array, cursor * 3);
             normals.set(geometry.getAttribute("normal").array, cursor * 3);
+            const sourceColor=geometry.getAttribute("color");
+            if(sourceColor)colors.set(sourceColor.array,cursor*3);
             const sourceUV=geometry.getAttribute("uv");
             if(sourceUV)uv.set(sourceUV.array,cursor*2);
             else for(let i=0;i<position.count;i++){uv[(cursor+i)*2]=position.getX(i);uv[(cursor+i)*2+1]=position.getZ(i);}
@@ -80,6 +85,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         merged.setAttribute("position", new T.BufferAttribute(positions, 3));
         merged.setAttribute("normal", new T.BufferAttribute(normals, 3));
         merged.setAttribute("uv", new T.BufferAttribute(uv, 2));
+        merged.setAttribute("color",new T.BufferAttribute(colors,3));
         merged.computeBoundingSphere();
         const mesh = new T.Mesh(merged, materialFor(material));
         mesh.userData.faces = faces;

@@ -1,5 +1,5 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v064-1";
+const CACHE = "cimumw60-pages-v065-1";
 const SHELL = [
     "./src/scene/assets.mjs",
     "./src/scene/lighting.mjs",
@@ -8,6 +8,10 @@ const SHELL = [
     "./src/geometry/shapes.mjs",
     "./src/geometry/roads.mjs",
     "./src/geometry/buildings.mjs",
+    "./src/geometry/building-spec.mjs",
+    "./src/geometry/building-roofs.mjs",
+    "./src/geometry/building-parts.mjs",
+    "./src/materials/building-palette.mjs",
     "./src/geometry/terrain.mjs",
     "./src/geometry/vegetation.mjs",
     "./src/geometry/batcher.mjs",

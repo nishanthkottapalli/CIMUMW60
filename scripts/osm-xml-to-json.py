@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 
 TAGS = {
     "highway", "building", "building:part", "building:levels", "height",
+    "building:height", "min_height", "building:min_level", "building:material", "building:colour", "building:color",
+    "roof:shape", "roof:height", "roof:levels", "roof:orientation", "roof:direction", "roof:material", "roof:colour", "roof:color",
     "width", "lanes", "landuse", "leisure", "natural", "waterway",
     "barrier", "amenity", "shop", "area", "type", "name", "name:en", "alt_name", "official_name", "loc_name",
     "tourism", "historic", "public_transport", "railway", "place", "leaf_type", "leaf_cycle", "species",

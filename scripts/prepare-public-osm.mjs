@@ -15,8 +15,9 @@ import { promisify } from "node:util";
 import {
     BOUNDARY_URL, SOURCE_REVISION, OSM_ENDPOINT, CONTEXT_METRES, publishedBoundary
 } from "../src/public-geography.mjs";
-import { buffered, extractWard, worldFromExtent, world, lines } from "../src/geography.mjs";
+import { buffered, extractWard, worldFromExtent, world, lines, parts } from "../src/geography.mjs";
 import { fetchTileSnapshot } from "./fetch-map-tiles.mjs";
+import {metres} from "../src/geometry/building-spec.mjs";
 
 const directory = "build/public-geography";
 const sourceFixture = "build/verified-ward60.json";
@@ -67,7 +68,10 @@ function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_ME
         tree_points:all.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length,
         tree_rows:all.filter(f=>f.properties.layer==="tree"&&lines(f.geometry).length).length,
         vegetation_areas:all.filter(f=>f.properties.layer==="landuse"&&["wood","scrub","grassland","wetland","forest","grass","park","garden","village_green"].some(v=>Object.values(f.properties.tags).includes(v))).length,
-        named_landmarks:all.filter(f=>["poi","landuse","building"].includes(f.properties.layer)&&(f.properties.tags.name||f.properties.tags["name:en"])).length
+        named_landmarks:all.filter(f=>["poi","landuse","building"].includes(f.properties.layer)&&(f.properties.tags.name||f.properties.tags["name:en"])).length,
+        building_parts:all.filter(f=>f.properties.layer==="building"&&f.properties.tags["building:part"]&&f.properties.tags["building:part"]!=="no"&&parts(f.geometry).length).length,
+        mapped_building_heights:all.filter(f=>f.properties.layer==="building"&&parts(f.geometry).length&&(metres(f.properties.tags.height)||metres(f.properties.tags["building:height"]))).length,
+        mapped_roof_shapes:all.filter(f=>f.properties.layer==="building"&&parts(f.geometry).length&&f.properties.tags["roof:shape"]).length
     };
     const orientationNames=[...new Set(all.flatMap(f=>[f.properties.tags.name,f.properties.tags["name:en"],f.properties.tags.alt_name]).filter(n=>typeof n==="string"&&/back\s*road|lokhandwala|link road|janki\s*devi|bmc road|tandon|patwardhan|walawalkar|joggers|jogger.s|laxmi industrial|swami samarth/i.test(n)))].sort();
     return { parsed, roads, buildings, coverage, orientationNames };

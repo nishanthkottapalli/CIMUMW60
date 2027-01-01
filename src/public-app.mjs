@@ -10,7 +10,8 @@ import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName, featureSearchText, treeDimensions } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
-import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
+import { world as buildWorld, membership, points, bounds } from "./geography.mjs";
+import {buildingSpec} from "./geometry/building-spec.mjs";
 
 import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
 import { createPublicBoard } from "./public-board.mjs";
@@ -139,8 +140,12 @@ function selectPoint(point, feature) {
             const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
         }
         if (feature.properties.layer === "building") {
-            const measurement = height(feature.properties.tags);
-            detail.append(node("p", measurement.value + " m · " + measurement.source));
+            const measurement=buildingSpec(feature.properties.tags);
+            const model=feature.properties.architecture;
+            detail.append(node("p",measurement.total+" m · "+measurement.heightSource));
+            if(measurement.base>0)detail.append(node("p","Raised part · "+measurement.base+" m base"));
+            if(model)detail.append(node("p",model.roofFallback?"Roof: flat display fallback": "Roof: "+model.roof),node("p","Facade: "+model.wallSource));
+            if(feature.properties.partRemainder)detail.append(node("p","Uncovered parent envelope · approximate"));
         }
         detail.append(node("p", feature.properties.tile_derived ?
             "Tile-derived display geometry" : "OpenStreetMap mapped feature"));
@@ -443,7 +448,9 @@ function renderData() {
         ["Mapped tree points", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type==="Point").length],
         ["Mapped tree rows", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type!=="Point").length],
         ["Context features", state.world?.contextFeatures?.length||0],
-        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0]
+        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0],
+        ["Mapped building parts",state.world?.architecture?.stats.parts||0],
+        ["3D building envelopes",state.world?.architecture?.stats.rendered||0]
     ]) {
         const stat = node("div", undefined, "geo-stat");
         stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));

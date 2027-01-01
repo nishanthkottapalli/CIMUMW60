@@ -30,11 +30,13 @@ export function styleProperties(layer, properties) {
     const names=typeof name==="string"&&name?{name}:{};
     if (layer === "building") {
         const height = Number(properties.render_height);
+        const base=Number(properties.render_min_height);
         return {
             layer: "building",
             tags: {
                 building: "yes", ...names,
-                ...(height > 0 && height < 600 ? { height: String(height) } : {})
+                ...(height > 0 && height < 600 ? { height: String(height) } : {}),
+                ...(base>0&&base<height?{min_height:String(base)}:{})
             }
         };
     }
