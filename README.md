@@ -89,3 +89,7 @@ The public map and evaluation pin picker no longer request OSM raster tiles. The
 ## v0.5.5 — report picker and civic pictograms
 
 The evaluation report uses the main application's Three.js renderer by default, with Leaflet fallback when WebGL or vectors are unavailable. The selected coordinate is independent of the renderer. Camera and existing-photo choices use distinct labelled SVG pictograms; all 21 categories share one vector symbol set and concrete descriptions. The future Google-hosted report can load the same public renderer modules, with its bundled 2D outline fallback if its sandbox cannot import them. Live Google deployment is not part of this release.
+
+### v0.5.6 — Ward-centric public map
+
+Both public renderers and the reporting picker use polygon-clipped presentation geography. The verified October 2025 outline is bundled in deployment builds; if no trusted boundary can be loaded, exterior vectors remain hidden. The 3D ward footprint has a translucent holographic boundary curtain; 2D retains a prominent outline. Original OSM acquisition, reporting taxonomy, privacy checks and private evidence contracts are unchanged. Regenerate and redeploy the Apps Script form separately to pick up template and icon changes. 

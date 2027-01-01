@@ -35,7 +35,7 @@
                 <div>
                     <div class="eyebrow">Mumbai / Electoral ward 60</div>
                     <h1>Ward 60 map</h1>
-                    <p>Explore your neighbourhood in 3D. Report a condition, or follow reviewed civic cases.</p>
+                    
                 </div>
                 <span class="public-label"><span aria-hidden="true" class="status-dot"></span> Public map</span>
             </div>
@@ -45,7 +45,7 @@
                         <h2>Worst spots</h2>
                         <p id="hotspot-state" class="muted">No approved hotspot data published.</p>
                         <div id="hotspot-list"></div>
-                        <p class="help">The community map shows only reviewed, generalised locations. Exact issue pins and evidence stay private.</p>
+                        <p class="help">Reviewed hotspots only.</p>
                         <button class="primary wide" data-open-page="civic">Report a problem</button>
                         <button class="text-button" data-open-page="board">View live board</button>
                     </section>
@@ -55,7 +55,7 @@
                             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
                             <input type="search" id="place-search" placeholder="Search streets or places" autocomplete="off" maxlength="120">
                         </label>
-                        <p class="help" id="place-search-hint">Search locally in the loaded map; no query is sent to a geocoding service.</p>
+                        <p class="help" id="place-search-hint" hidden>Local map search.</p>
                         <div id="place-results" class="search-results" aria-live="polite"></div>
                     </div>
                     <div class="panel-section selection-section">
@@ -136,22 +136,15 @@
         </section>
         <section id="page-civic" class="page content-page" hidden>
             <div class="report-intro">
-                <p class="eyebrow">CIMUMW60 · A citizens' reporting website</p>
-                <h1>Raise your voice.<br>Report a problem.</h1>
-                <p>No app. No login. No name. Choose what you observed.</p>
-                <div class="report-flow" aria-label="Three steps to report">
-                    <span><b>1.</b> Snap <small>Optional, redacted evidence</small></span>
-                    <span><b>2.</b> Pick <small>Choose the problem</small></span>
-                    <span><b>3.</b> Send <small>Pin the issue and submit</small></span>
-                </div>
+                <h1>Report an issue</h1>
                 <div class="report-intro-actions">
                     <button id="private-report" class="primary" type="button">Start a report</button>
                     <button id="track-report" class="secondary" type="button">Track a report</button>
                 </div>
-                <p class="help" id="report-availability">Evaluation mode: create a private report package and share it with the authorised coordinator. No Google account or local installation is needed.</p>
+                <p class="help" id="report-availability">Evaluation · download and share privately.</p>
             </div>
             <div class="content-toolbar">
-                <div><h2>What do you want to report?</h2><p class="muted">21 problems in three sections</p></div>
+                <h2>Choose an issue</h2>
                 <input type="search" id="category-search" placeholder="Find an issue category" aria-label="Search issue categories" autocomplete="off">
             </div>
             <div id="category-groups" class="category-groups"></div>
@@ -202,7 +195,7 @@
                     <p class="muted" id="source-status">Map data is being prepared.</p>
                     <div class="geo-stats" id="geo-stats"></div>
                     <p class="muted" id="source-date">No geographic snapshot loaded.</p>
-                    <p>These are mapped features in a buffered geographic extract, not an inventory verified on the ground.</p>
+                    <p>Mapped features are clipped to the approximate Ward 60 boundary; they are not ground-verified.</p>
                     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap · ODbL licence</a>
                     <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 electoral boundary source</a>
                 </section>
@@ -232,15 +225,15 @@
             <button id="close-reporting" aria-label="Close">×</button>
         </div>
         <p id="intake-status" role="status">Supervised evaluation. Reports are downloaded, not submitted online.</p>
-        <p>Report anonymously from any browser. No account or installation required. The reporting page handles photo redaction, issue location and private tracking.</p>
+        
         <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer">Open reporting form</a>
-        <p class="help">Your submission stays private until the review team clears it. Do not include identifying information or use this service for emergencies.</p>
+        <p class="help">No identifying information. Not for emergencies.</p>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.5.5 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.5.6 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

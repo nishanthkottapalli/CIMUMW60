@@ -124,3 +124,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .report-attribution { position:absolute;bottom:2px;right:4px;max-width:94%;background:#fffe;font-size:9px;padding:2px 4px;z-index:800; }
 #report-map-fallback { padding:7px 10px;background:#f3f3f4;border-radius:7px; }
 @media(max-width:480px){.report-map-navigation{grid-template-columns:repeat(2,44px)}.report-map-navigation button{min-height:44px;min-width:44px}}
+
+/* Compact controls, with geographic selection as the primary reporting surface. */
+#photo-placeholder { display:none!important; }
+#report-fields #map,#report-fields #map.leaflet-container { background:#101c27; }
+.ward-outline { filter:drop-shadow(0 0 3px #16c8b9); }
+#report-fields .category-buttons button { align-items:center;justify-content:center;text-align:center;min-height:76px;padding:7px 5px;gap:4px; }
+#report-fields .category-buttons button svg { width:34px;height:34px; }
+.photo-actions .file-action { min-height:76px;gap:5px;padding:8px 5px; }
+.photo-actions .file-action svg { width:32px;height:32px; }
+@media(min-width:851px){#report-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);grid-template-rows:auto 1fr}.pick-step{grid-column:1;grid-row:1}.snap-step{grid-column:1;grid-row:2}.send-step{grid-column:2;grid-row:1/span 2}}
