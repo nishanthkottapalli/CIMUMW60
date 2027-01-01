@@ -1,6 +1,6 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-v0.5.3. Public browser map, anonymous reporting and reviewed civic board.
+v0.5.4. Public browser map, anonymous reporting and reviewed civic board.
 CIMUMW60 branding is retained. The private admin application, local evidence
 workflows, Google sync and computer vision live in the private
 [CIMUMW60-MLOps repository](https://github.com/nishanthkottapalli/CIMUMW60-MLOps).
@@ -81,3 +81,7 @@ tracking secrets or internal notes. Hotspots use 80m grid cells containing
 at least three distinct open reviewed cases; this is aggregation, not
 physical-asset deduplication. Empty state is explicit. Google remains a
 separate future production backend. No online evaluation gateway is deployed.
+
+## v0.5.4 — vector-only map repair
+
+The public map and evaluation pin picker no longer request OSM raster tiles. The reporter draws road lines, building footprints, land-use and water from the verified public snapshot. Point tags do not create image markers. Named-place search is local and GPS remains optional. A missing outline is explicit; supervised export requires verified ward membership. Google reporting source uses the same tile-free pin UI; live Google deployment remains deferred.

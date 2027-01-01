@@ -70,12 +70,16 @@
                     <p class="help">Tap the location of the problem, not your home. The approximate ward outline helps you choose. The server independently checks membership.</p>
                     <div class="actions">
                         <button id="locate" type="button" class="secondary">Use my location</button>
-                        <button id="tiles" type="button" class="secondary">Show street tiles</button>
+                        <button id="centre-pin" type="button" class="secondary">Centre on pin</button>
                         <button id="fit" type="button" class="secondary">Fit Ward 60</button>
+                        <button id="retry-map" type="button" class="secondary">Retry map data</button>
                     </div>
+                    <label>Find a mapped street or place <input id="place-search" type="search" autocomplete="off" maxlength="120" disabled placeholder="Loading mapped names…"></label>
+                    <div id="place-results" aria-live="polite"></div>
                     <div id="map" aria-label="Select an issue location on the map"></div>
-                    <p id="map-status" class="help">Map loads from the public electoral source.</p>
-                    <p class="help">Street tiles send the visible map area to OpenStreetMap. GPS is optional and requested only when you press the location button.</p>
+                    <p id="pin-status" class="pin-status" role="status">Tap the map or enter the issue coordinates.</p>
+                    <p id="map-status" class="help">Loading available ward geography…</p>
+                    <p class="help">Map uses available geographic vectors, not live raster tiles. GPS is optional and requested only when you press the location button.</p>
                     <div class="coordinates">
                         <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" required></label>
                         <label>Longitude <input id="lon" type="number" min="-180" max="180" step="any" required></label>
@@ -107,7 +111,7 @@
             <p id="lookup-result" role="status"></p>
         </section>
     </main>
-    <footer>CIMUMW60 · Public reporting · v0.5.2</footer>
+    <footer>CIMUMW60 · Public reporting · v0.5.4</footer>
     <script>/* LEAFLET_JS */</script>
     <script>/* SHARED_EDITOR_JS */</script>
     <script>/* REPORT_CLIENT_JS */</script>

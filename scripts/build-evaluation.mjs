@@ -18,7 +18,7 @@ export async function buildEvaluation(output) {
     const reporter = await read("google/client/report.js");
     html = html.replace('<base target="_top">','<meta name="referrer" content="no-referrer">')
         .replace(/https:\/\/nishanthkottapalli\.github\.io\/CIMUMW60\//g,"./")
-        .replace("v0.5.2","v0.5.3")
+        .replace("v0.5.4","v0.5.4")
         .replace("Citizens' reporting website","Supervised evaluation")
         .replace("Connecting to reporting service…","Preparing the local evaluation form…")
         .replace("Retry connection","Reload map / form")
@@ -41,7 +41,8 @@ export async function buildEvaluation(output) {
     const {createHash} = await import("node:crypto");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match =>
         "'sha256-"+createHash("sha256").update(match[1]).digest("base64")+"'");
-    const policy = "default-src 'self'; script-src 'self' "+scripts.join(" ")+"; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'none'; form-action 'none'";
+    html = html.replace("<head>","<head>\n    <meta name=\"cimumw60-revision\" content=\"" + (process.env.GITHUB_SHA || "local") + "\">");
+    const policy = "default-src 'self'; script-src 'self' "+scripts.join(" ")+"; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'none'; form-action 'none'";
     html = html.replace("<head>","<head>\n    <meta http-equiv=\"Content-Security-Policy\" content=\""+policy+"\">");
     await fs.writeFile(path.join(output,"report.html"),html);
 }

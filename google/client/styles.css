@@ -84,3 +84,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .board-filters { grid-template-columns:1fr; }
 }
+
+/* Location selection: larger vector map, clear selection and no icon assets. */
+#report-fields #map { height:clamp(340px,48dvh,540px); background:#f3f3f0; }
+#report-fields #map .leaflet-control-zoom a { width:39px;height:39px;line-height:39px; }
+.pin-status { font-size:13px;font-weight:600;background:#f3f6f3;border-radius:8px;padding:10px;overflow-wrap:anywhere; }
+.pin-outside { background:#f9eeee;color:#8a2b26; }
+#place-results { display:grid;gap:5px;margin:6px 0; }
+#place-results:empty { margin:0; }
+.place-result { text-align:left; }
+@media(min-width:851px){#report-fields { grid-template-columns:minmax(0,.92fr) minmax(0,1fr) minmax(0,1.55fr); }}
+@media(max-width:850px){#report-fields #map { height:clamp(340px,49dvh,570px); }}

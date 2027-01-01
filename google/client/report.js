@@ -4,7 +4,9 @@
     let config = null, category = null, pending = null, busy = false;
     let bitmap = null, crop = null, masks = [], first = null, tool = "mask";
     let preview = null, previewURL = null, editVersion = 0;
-    let map = null, marker = null, boundaryLayer = null, street = null, wardFeature = null;
+    let map = null, marker = null, boundaryLayer = null, wardFeature = null;
+    let vectorLayer = null, vectorBounds = null, namedPlaces = [], mapLoading = false;
+    let mapObserver = null;
     let requestedCategory = null;
     const evaluation = typeof EVALUATION_TRANSPORT !== "undefined" && EVALUATION_TRANSPORT;
     const statusLabels = {
@@ -38,7 +40,7 @@
     function say(text) { $("message").textContent = text; }
     function sync() {
         $("report-fields").disabled = busy || !!pending || !config?.accepting;
-        $("send").disabled = busy || !config?.accepting;
+        $("send").disabled = busy || !config?.accepting || (evaluation && !wardFeature);
         $("send").textContent = evaluation ? "Download report package" : pending ? "Retry same submission" : "Send anonymously";
         $("clear-report").disabled = busy;
     }
@@ -114,13 +116,116 @@
         }
     }
 
-    function setLocation(lat,lon) {
+    function selectionStatus(lat,lon,source="Selected point",accuracy=null) {
+        const known = wardFeature && withinWard([lon,lat]);
+        const label = !wardFeature ? "Ward outline unavailable — membership unknown" :
+            known ? "Inside approximate Ward 60" : "Outside approximate Ward 60 — choose another point";
+        $("pin-status").textContent = source + " · " + label +
+            (accuracy === null ? "" : " · GPS accuracy approximately " + Math.round(accuracy) + " m");
+        $("pin-status").classList.toggle("pin-outside", !!wardFeature && !known);
+    }
+
+    function setLocation(lat,lon,source="Selected point",accuracy=null) {
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
         $("lat").value = lat.toFixed(6);$("lon").value = lon.toFixed(6);
         if (map) {
             marker?.remove();
-            marker = L.circleMarker([lat,lon],{radius:9,color:"#fff",weight:3,fillColor:"#087d79",fillOpacity:1}).addTo(map);
+            marker = L.circleMarker([lat,lon],{
+                pane:"report-selection",radius:9,color:"#fff",weight:3,fillColor:"#c3362d",
+                fillOpacity:1,interactive:false
+            }).addTo(map);
         }
+        selectionStatus(lat,lon,source,accuracy);
+    }
+
+    function manualLocation() {
+        if (!$("lat").value.trim() || !$("lon").value.trim()) {
+            marker?.remove();marker=null;
+            $("pin-status").textContent="Tap the map or enter the issue coordinates.";
+            $("pin-status").classList.remove("pin-outside");
+            return;
+        }
+        const lat=Number($("lat").value),lon=Number($("lon").value);
+        if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
+            marker?.remove();marker=null;$("pin-status").textContent="Invalid coordinates.";return;
+        }
+        setLocation(lat,lon,"Manual coordinates");
+    }
+
+    function fitMap() {
+        if(!map)return;
+        map.invalidateSize({pan:false});
+        const bounds=boundaryLayer?.getBounds() || vectorBounds;
+        if(bounds?.isValid()) map.fitBounds(bounds,{padding:[18,18],animate:false,maxZoom:17});
+        else map.setView([19.141,72.825],15.5,{animate:false});
+    }
+
+    function drawVectors(world) {
+        vectorLayer?.remove();
+        vectorLayer=L.layerGroup().addTo(map);
+        // OSM nodes with highway/building tags are not street centre lines or
+        // footprints. Suppress them instead of creating Leaflet image markers.
+        const features=world.vectors.features;
+        const lines=feature=>["LineString","MultiLineString"].includes(feature.geometry.type);
+        const polygons=feature=>["Polygon","MultiPolygon"].includes(feature.geometry.type);
+        const buckets=[
+            {id:"landuse",matches:f=>f.properties.layer==="landuse"&&polygons(f),style:{color:"#c8d3c4",weight:.6,fillColor:"#e0e9d9",fillOpacity:1}},
+            {id:"water",matches:f=>f.properties.layer==="water"&&(lines(f)||polygons(f)),style:{color:"#a9c5d8",weight:1.5,fillColor:"#cddfe9",fillOpacity:1}},
+            {id:"building",matches:f=>f.properties.layer==="building"&&polygons(f),style:{color:"#969a9d",weight:.65,fillColor:"#c8cace",fillOpacity:.9}},
+            {id:"road-casing",matches:f=>f.properties.layer==="road"&&lines(f),style:{color:"#a6a7a9",weight:5,opacity:1}},
+            {id:"road",matches:f=>f.properties.layer==="road"&&lines(f),style:{color:"#ffffff",weight:3,opacity:1}},
+            {id:"footpath",matches:f=>f.properties.layer==="footpath"&&lines(f),style:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}}
+        ];
+        let drawn=0;
+        for(const bucket of buckets){
+            const rows=features.filter(bucket.matches);
+            if(bucket.id!=="road-casing")drawn+=rows.length;
+            L.geoJSON(rows,{
+                pane:"report-"+bucket.id,interactive:false,
+                style:bucket.style,
+                // Defence in depth: even if point geometry is enabled later,
+                // use vector paths, never an external marker icon.
+                pointToLayer:(_,latlng)=>L.circleMarker(latlng,{radius:2,interactive:false})
+            }).addTo(vectorLayer);
+        }
+        const [west,south,east,north]=world.bounds;
+        vectorBounds=L.latLngBounds([south,west],[north,east]);
+        const names=new Map();
+        for(const feature of features){
+            if(feature.geometry.type==="Point" || !["road","footpath","building","landuse"].includes(feature.properties.layer))continue;
+            const name=(feature.properties.tags?.name || feature.properties.tags?.["name:en"] || "").trim();
+            if(!name)continue;
+            const bounds=L.geoJSON(feature,{pointToLayer:(_,point)=>L.circleMarker(point)}).getBounds();
+            if(!bounds.isValid())continue;
+            const key=name.toLocaleLowerCase();
+            if(names.has(key))names.get(key).bounds.extend(bounds);
+            else names.set(key,{name,bounds});
+        }
+        namedPlaces=[...names.values()].sort((a,b)=>a.name.localeCompare(b.name));
+        $("place-search").disabled=!namedPlaces.length;
+        $("place-search").placeholder=namedPlaces.length?"Find a mapped street or place":"No mapped names in this extract";
+        $("map").dataset.vectorCount=String(drawn);
+        $("map").dataset.pointCount=String(features.filter(f=>f.geometry.type==="Point").length);
+        map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
+        if(world.vectors.tileDerived)map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
+    }
+
+    function searchMappedPlaces() {
+        const query=$("place-search").value.trim().toLocaleLowerCase(), list=$("place-results");
+        list.replaceChildren();
+        if(query.length<2)return;
+        const matches=namedPlaces.filter(item=>item.name.toLocaleLowerCase().includes(query)).slice(0,8);
+        for(const item of matches){
+            const button=document.createElement("button");
+            button.type="button";button.className="secondary place-result";button.textContent=item.name;
+            button.onclick=()=>{
+                map.fitBounds(item.bounds,{padding:[25,25],maxZoom:18,animate:false});
+                $("place-search").value=item.name;list.replaceChildren();
+                $("pin-status").textContent="Centred on "+item.name+". Tap the exact issue location to place a pin.";
+            };
+            list.append(button);
+        }
+        if(!matches.length){const message=document.createElement("p");message.className="help";message.textContent="No matching mapped name. Pan, zoom or use GPS instead.";list.append(message);}
     }
 
     async function publicBoundary() {
@@ -148,34 +253,60 @@
         }));
     }
     async function initMap() {
-        if (map) return;
+        if (mapLoading) return;
+        mapLoading=true;
+        $("map-status").textContent="Loading available ward geography…";
+        $("retry-map").disabled=true;
+        $("place-search").disabled=true;
+        $("place-results").replaceChildren();
+        $("map").dataset.vectorCount="0";
         try {
-            map = L.map("map",{zoomSnap:0.5}).setView([19.141,72.825],15.5);
-            map.attributionControl.addAttribution("Approximate electoral geography");
-            map.on("click",event => {if (!busy && !pending) setLocation(event.latlng.lat,event.latlng.lng);});
-            try {
-                const boundary = await publicBoundary();
-                wardFeature = boundary;
-                boundaryLayer = L.geoJSON(boundary,{interactive:false,style:{color:"#087d79",weight:3,fillOpacity:.05}}).addTo(map);
-                map.fitBounds(boundaryLayer.getBounds(),{padding:[15,15]});
-                $("map-status").textContent = "Approximate October 2025 electoral outline.";
-                if(evaluation) {
-                    try {
-                        const geo=await import("./src/public-geography.mjs");
-                        const snapshot=await geo.loadPublishedSnapshot({offlineOnly:!navigator.onLine});
-                        const world=geo.snapshotWorld(snapshot,{type:"FeatureCollection",features:[boundary]});
-                        const features=world.vectors.features.filter(item=>["building","road","footpath","water","landuse"].includes(item.properties.layer));
-                        L.geoJSON(features,{interactive:false,style:feature=>({color:feature.properties.layer==="road"?"#777":"#aaa",weight:feature.properties.layer==="road"?2:1,fillOpacity:.32})}).addTo(map).bringToBack();
-                        boundaryLayer.bringToFront();
-                        map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
-                        $("map-status").textContent="Real OSM streets and buildings · approximate 2025 ward outline.";
-                    }catch{}
-                }
-            } catch {
-                $("map-status").textContent = "Outline unavailable. Use street tiles or enter coordinates. The server still validates ward membership.";
+            if (map) {mapObserver?.disconnect();map.remove();}
+            map=null;marker=null;boundaryLayer=null;vectorLayer=null;vectorBounds=null;wardFeature=null;namedPlaces=[];
+            sync();
+            map = L.map("map",{
+                zoomSnap:0.5,zoomDelta:0.5,minZoom:12,maxZoom:21,
+                zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false
+            }).setView([19.141,72.825],15.5);
+            for(const [id,z] of Object.entries({landuse:310,water:320,building:330,"road-casing":340,road:350,footpath:360,boundary:410,selection:650})){
+                map.createPane("report-"+id);
+                map.getPane("report-"+id).style.zIndex=String(z);
             }
+            map.attributionControl.addAttribution("Approximate electoral geography");
+            map.on("click",event=>{if(!busy&&!pending)setLocation(event.latlng.lat,event.latlng.lng);});
+            mapObserver=new ResizeObserver(()=>map?.invalidateSize({pan:false,debounceMoveend:true}));
+            mapObserver.observe($("map"));
+            // On Pages the boundary and vector snapshot are independent. Never
+            // wait for or fall back to OpenStreetMap's volunteer raster server.
+            const boundaryTask=publicBoundary().catch(()=>null);
+            const vectorTask=evaluation?import("./src/public-geography.mjs").then(async geo=>{
+                const snapshot=await geo.loadPublishedSnapshot({offlineOnly:!navigator.onLine});
+                return {geo,snapshot};
+            }).catch(()=>null):Promise.resolve(null);
+            const [boundary,result]=await Promise.all([boundaryTask,vectorTask]);
+            if(boundary){
+                wardFeature=boundary;
+                boundaryLayer=L.geoJSON(boundary,{
+                    pane:"report-boundary",interactive:false,
+                    style:{color:"#087d79",weight:3,dashArray:"7 5",fillOpacity:0}
+                }).addTo(map);
+            }
+            if(result){
+                try{
+                    const world=result.geo.snapshotWorld(result.snapshot,boundary?{type:"FeatureCollection",features:[boundary]}:null);
+                    drawVectors(world);
+                }catch{}
+            }
+            fitMap();
+            if($("lat").value&&$("lon").value)manualLocation();
+            if(boundary&&vectorLayer)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline.";
+            else if(vectorLayer)$("map-status").textContent="Verified OSM vectors · ward outline unavailable; membership cannot be confirmed.";
+            else if(boundary)$("map-status").textContent="Approximate October 2025 ward outline · street vectors unavailable. Use GPS or known coordinates, or retry the map.";
+            else $("map-status").textContent="Map data unavailable. Retry to load the ward outline.";
         } catch {
-            $("map-status").textContent = "Map unavailable. Enter the issue's coordinates manually.";
+            $("map-status").textContent="Map could not initialise. Retry map data.";
+        } finally {
+            mapLoading=false;$("retry-map").disabled=false;sync();
         }
     }
 
@@ -249,7 +380,7 @@
         if(pending && !confirm("Discard the unconfirmed submission? Save its tracking code first."))return;
         pending=null;category=null;removePhoto();HTMLFormElement.prototype.reset.call($("report-form"));$("receipt").hidden=true;
         if(config)renderCategories();$("extra-fields").replaceChildren();$("category-selection").textContent="Choose an issue";
-        $("photo-controls").hidden=true;marker?.remove();marker=null;timeNow();say("");sync();
+        $("photo-controls").hidden=true;marker?.remove();marker=null;manualLocation();timeNow();say("");sync();
     }
     async function send(event) {
         event.preventDefault();
@@ -284,13 +415,18 @@
             pending=null;removePhoto();HTMLFormElement.prototype.reset.call($("report-form"));category=null;renderCategories();timeNow();
             $("extra-fields").replaceChildren();$("category-selection").textContent="Choose an issue";
             $("photo-controls").hidden=true;
+            manualLocation();
             say(evaluation?"Report package downloaded. Share it privately with the authorised evaluation coordinator. Nothing was submitted online.":"Report received. Keep the private tracking code.");
         }catch(error){say(error.message);}
         finally{busy=false;sync();}
     }
     $("report-form").onsubmit=send;
     $("clear-report").onclick=reset;
-    $("retry-config").onclick=()=>{ if(evaluation&&!wardFeature){if(map){map.remove();map=null;marker=null;boundaryLayer=null;}initMap();}connect(); };
+    $("retry-config").onclick=()=>{if(!wardFeature)initMap();connect();};
+    $("retry-map").onclick=()=>{if(!busy&&!pending)initMap();};
+    $("place-search").oninput=searchMappedPlaces;
+    $("lat").onchange=manualLocation;
+    $("lon").onchange=manualLocation;
     $("lookup-form").onsubmit=async event=>{
         event.preventDefault();
         const match=$("lookup-code").value.trim().match(/^([a-f0-9-]{36})\.([a-f0-9]{64})$/);
@@ -302,10 +438,10 @@
     $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say(evaluation?"Report reference copied.":"Tracking code copied.");}catch{$("receipt-code").select();}};
     $("locate").onclick=()=>{
         if(!navigator.geolocation){say("Location access unavailable. Select the map point manually.");return;}
-        navigator.geolocation.getCurrentPosition(position=>{setLocation(position.coords.latitude,position.coords.longitude);map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+        navigator.geolocation.getCurrentPosition(position=>{if(busy||pending)return;setLocation(position.coords.latitude,position.coords.longitude,"GPS",position.coords.accuracy);map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});
     };
-    $("tiles").onclick=()=>{if(!map)return;if(street){street.remove();street=null;$("tiles").textContent="Show street tiles";}else{street=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);$("tiles").textContent="Hide street tiles";}};
-    $("fit").onclick=()=>boundaryLayer?map.fitBounds(boundaryLayer.getBounds()):map?.setView([19.141,72.825],15.5);
+    $("fit").onclick=fitMap;
+    $("centre-pin").onclick=()=>{if(map&&$("lat").value&&$("lon").value){manualLocation();if(marker)map.setView(marker.getLatLng(),18,{animate:false});}};
     async function attachPhoto(event) {
         const file=event.currentTarget.files[0];removePhoto();if(!file||!category?.media)return;
         const version=editVersion;
