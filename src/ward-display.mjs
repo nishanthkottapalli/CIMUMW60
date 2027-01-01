@@ -79,7 +79,8 @@ const validBox=b=>b[0]<b[2]&&b[1]<b[3];
 const containsBox=(a,b)=>a[0]<=b[0]&&a[1]<=b[1]&&a[2]>=b[2]&&a[3]>=b[3];
 function contextCandidate(f){
     const {layer,tags}=f.properties,kind=f.geometry.type;
-    if(["road","footpath","barrier"].includes(layer))return lines(f.geometry).length>0;
+    if(["road","footpath"].includes(layer))return lines(f.geometry).length>0||parts(f.geometry).length>0;
+    if(layer==="barrier")return lines(f.geometry).length>0;
     if(["building","landuse"].includes(layer))return parts(f.geometry).length>0;
     if(layer==="water")return !!(lines(f.geometry).length||parts(f.geometry).length);
     if(layer==="tree")return kind==="Point"||lines(f.geometry).length>0;

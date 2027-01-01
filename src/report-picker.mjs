@@ -18,7 +18,7 @@ export function reportGeometry(world) {
     if(!world)return null;
     const features=world.vectors.features.filter(f=>{
         const kind=f.geometry.type, layer=f.properties.layer;
-        return (["road","footpath"].includes(layer)&&LINE.has(kind)) ||
+        return (["road","footpath"].includes(layer)&&(LINE.has(kind)||POLYGON.has(kind))) ||
             (["building","landuse"].includes(layer)&&POLYGON.has(kind)) ||
             (layer==="water"&&(LINE.has(kind)||POLYGON.has(kind))) ||
             (layer==="tree"&&(kind==="Point"||LINE.has(kind))) ||

@@ -3,7 +3,8 @@ import {isVegetation} from "../map-style.mjs";
 import {roadGeometry} from "./roads.mjs";
 import {buildingMeshes} from "./buildings.mjs";
 import {surfaceGeometry} from "./terrain.mjs";
-import {treeMeshes} from "./vegetation.mjs";
+import {treeInstances} from "./vegetation.mjs";
+import {roadSpec} from "./road-spec.mjs";
 
 /** Merge small geographic batches per layer/cell; retain per-face feature identity. */
 export function makeBatches(T, world, materialFor, groupFor, context=false, terrain) {
@@ -28,27 +29,34 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         const layer = feature.properties.layer;
         const geometry = feature.geometry;
         const tags=feature.properties.tags||{};
-        const material=layer==="landuse"&&isVegetation(feature)?"vegetation":layer;
+        const road=["road","footpath"].includes(layer)?roadSpec(tags,layer):null;
+        // Underground segments are not surface ribbons; the 2D view retains dashed routes.
+        if(road?.underground)continue;
+        const material=layer==="landuse"&&isVegetation(feature)?(tags.wetland==="mangrove"||tags.natural==="mangrove"?"mangrove":"vegetation"):layer;
         for (const polygon of parts(geometry)) {
             if(layer==="building"){
                 const model=buildingMeshes(T,polygon,project,tags,terrain);
                 const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource}}};
                 for(const item of model.items)add(item.geometry,layer,rendered,item.material);
-            }else add(surfaceGeometry(T,polygon,project,terrain,layer==="water"?.025:.035),layer,feature,material);
+            }else add(surfaceGeometry(T,polygon,project,terrain,road?road.displayOffset:layer==="water"?.025:.035),layer,feature,road?"road-area":material);
         }
 
         for (const line of lines(geometry)) {
-            const roadWidth=layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags);
-            add(roadGeometry(T,line,project,roadWidth,layer==="tree"?.18:.09,terrain),layer,feature,material);
+            const roadWidth=road?.width??(layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags));
+            const y=road?.displayOffset??(layer==="tree"?.18:.09);
+            if(road&&!road.foot&&!road.construction&&roadWidth>2){
+                // Draw a thin edge inside the mapped/estimated carriageway width.
+                add(roadGeometry(T,line,project,roadWidth,y,terrain),layer,feature,"road-edge");
+                add(roadGeometry(T,line,project,Math.max(.5,roadWidth-.35),y+.012,terrain),layer,feature,road.material);
+            }else add(roadGeometry(T,line,project,roadWidth,y,terrain),layer,feature,road?.material||material);
         }
 
         if (geometry.type === "Point") {
             const [x,z]=project(geometry.coordinates);
             // Tagged OSM junctions and footprint nodes are not buildings/roads.
             if(["road","footpath","building"].includes(layer))continue;
-            if(layer==="tree"){
-                for(const item of treeMeshes(T,tags,x,z,terrain))add(item.geometry,layer,feature,item.material);
-            }else if(tags.kind!=="road_label"){
+            if(layer==="tree")continue; // added by the shared instanced tree catalogue
+            else if(tags.kind!=="road_label"){
                 const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
                 mesh.translate(x,terrain.sample(x,z)+1.2,z);add(mesh,layer,feature,material);
             }
@@ -93,6 +101,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         groupFor(layer).add(mesh);
         meshes.push(mesh);
     }
+    meshes.push(...treeInstances(T,world.vectors.features,project,terrain,materialFor,groupFor,context));
     return meshes;
 }
 

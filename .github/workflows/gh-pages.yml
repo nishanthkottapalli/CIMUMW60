@@ -49,7 +49,7 @@ jobs:
       - run: npm run build:google
       - run: npx playwright install --with-deps chromium
       - name: Verify published boundary and require public OSM snapshot
-        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace' || github.head_ref == 'v0.6.2-map-continuity' || github.head_ref == 'v0.6.2.1-renderer-stability' || github.head_ref == 'v0.6.4-scene-foundations' || github.head_ref == 'v0.6.5-architectural-geometry'))
+        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace' || github.head_ref == 'v0.6.2-map-continuity' || github.head_ref == 'v0.6.2.1-renderer-stability' || github.head_ref == 'v0.6.4-scene-foundations' || github.head_ref == 'v0.6.5-architectural-geometry' || github.head_ref == 'v0.6.6-brand-roads-vegetation'))
         run: |
           node scripts/prepare-public-osm.mjs --require-vectors
           node scripts/prepare-mumbai-context.mjs

@@ -1,5 +1,5 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v065-1";
+const CACHE = "cimumw60-pages-v066-1";
 const SHELL = [
     "./src/scene/assets.mjs",
     "./src/scene/lighting.mjs",
@@ -7,6 +7,7 @@ const SHELL = [
     "./src/geometry/elevation.mjs",
     "./src/geometry/shapes.mjs",
     "./src/geometry/roads.mjs",
+    "./src/geometry/road-spec.mjs",
     "./src/geometry/buildings.mjs",
     "./src/geometry/building-spec.mjs",
     "./src/geometry/building-roofs.mjs",
@@ -18,7 +19,7 @@ const SHELL = [
     "./src/materials/ward-mask.mjs",
     "./src/materials/library.mjs",
     "./data/scene-assets.json",
-    "./", "./index.html", "./report.html", "./styles/public.css", "./styles/map-controls.css",
+    "./", "./index.html", "./report.html", "./styles/public.css", "./styles/map-controls.css", "./styles/brand.css",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/category-icons.svg",
     "./src/public-app.mjs", "./src/intake-config.mjs", "./src/maps.mjs", "./src/report-picker.mjs", "./src/leaflet-map.mjs",
     "./src/three-map.mjs", "./src/ward-display.mjs", "./src/map-camera.mjs", "./src/map-style.mjs",

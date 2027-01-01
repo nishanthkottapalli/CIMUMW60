@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { buildEvaluation } from "./build-evaluation.mjs";
+import {applyBrand} from "./brand.mjs";
 import { buildGeography } from "./build-geography.mjs";
 import { SCENE_MODULES } from "./scene-files.mjs";
 import { validateSceneAssets, MAX_ASSET_BYTES } from "../src/scene/assets.mjs";
@@ -38,11 +39,12 @@ if (publicBuild) {
         'name="cimumw60-revision" content="local"',
         'name="cimumw60-revision" content="' + revision + '"'
     );
+    html=applyBrand(html,"#map-view");
     await fs.writeFile(path.join(output, "index.html"), html);
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
         ...SCENE_MODULES,
-        "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
+        "styles/public.css", "styles/map-controls.css", "styles/brand.css", "src/public-app.mjs",
         "src/maps.mjs", "src/ward-display.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
         "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/mumbai-context.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",

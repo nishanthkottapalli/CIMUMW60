@@ -18,6 +18,7 @@ import {
 import { buffered, extractWard, worldFromExtent, world, lines, parts } from "../src/geography.mjs";
 import { fetchTileSnapshot } from "./fetch-map-tiles.mjs";
 import {metres} from "../src/geometry/building-spec.mjs";
+import {roadSpec} from "../src/geometry/road-spec.mjs";
 
 const directory = "build/public-geography";
 const sourceFixture = "build/verified-ward60.json";
@@ -64,6 +65,8 @@ function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_ME
     const all=worldFromExtent(osm,extent).vectors.features;
     const coverage={
         road_vectors:all.filter(f=>f.properties.layer==="road"&&lines(f.geometry).length).length,
+        measured_road_widths:all.filter(f=>["road","footpath"].includes(f.properties.layer)&&lines(f.geometry).length&&roadSpec(f.properties.tags,f.properties.layer).widthSource==="Mapped width").length,
+        road_area_polygons:all.filter(f=>["road","footpath"].includes(f.properties.layer)&&parts(f.geometry).length).length,
         named_roads:all.filter(f=>f.properties.layer==="road"&&lines(f.geometry).length&&(f.properties.tags.name||f.properties.tags["name:en"])).length,
         tree_points:all.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length,
         tree_rows:all.filter(f=>f.properties.layer==="tree"&&lines(f.geometry).length).length,
@@ -79,11 +82,11 @@ function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_ME
 
 function roadBuildingQuery(extent,mode="all") {
     const [west,south,east,north]=extent,box=[south,west,north,east].join(",");
-    const core=["highway","building","building:part","waterway","barrier"];
+    const core=["highway","area:highway","building","building:part","waterway","barrier"];
     const green=["landuse","leisure","natural","amenity","shop","tourism","historic","public_transport","railway","place"];
-    const selectors=mode==="core"?core:mode==="detail"?green:[...core,...green];
+    const selectors=mode==="roads"?["highway","area:highway"]:mode==="core"?core:mode==="detail"?green:[...core,...green];
     const terms=selectors.flatMap(tag=>['way["'+tag+'"]('+box+');','relation["type"="multipolygon"]["'+tag+'"]('+box+');']);
-    if(mode!=="core"){
+    if(mode!=="core"&&mode!=="roads"){
         terms.push('node["natural"="tree"]('+box+');');
         for(const tag of ["amenity","shop","tourism","historic","public_transport","railway","place","leisure"]){
             terms.push('node["'+tag+'"]["name"]('+box+');');
@@ -211,9 +214,22 @@ if(!acquired){
     catch(error){tile=null;console.warn("Vector tile source unavailable: "+error.message);}
     // Keep raw OSM provenance if available; merge a fresh detail query into raw
     // fallback only, without claiming full context coverage or freshness.
+    if(previous?.osm.elements){
+        try{
+            const fresh=await overpass(previous.extent,"roads");
+            const roadCount=fresh.elements.filter(e=>e.type==="way"&&(e.tags?.highway||e.tags?.["area:highway"])).length;
+            if(roadCount<10)throw Error("Road-only response too small");
+            // Replace explicitly returned OSM IDs; retain unseen older records on this partial fallback.
+            const incoming=new Map(fresh.elements.map(e=>[e.type+"/"+e.id,e]));
+            const older=previous.osm.elements.filter(e=>!incoming.has(e.type+"/"+e.id));
+            previous.osm=mergeRaw({...previous.osm,elements:older},fresh);
+            previous.roadTimestamp=fresh.osm3s?.timestamp_osm_base||null;
+            previous.acquisition="reused-with-roads";
+        }catch(error){console.warn("Independent road refresh unavailable: "+error.message);}
+    }
     if(previous?.osm.elements&&detail){
         previous.osm=mergeRaw(previous.osm,detail);
-        previous.acquisition="reused-with-detail";
+        previous.acquisition=previous.roadTimestamp?"reused-with-roads-and-detail":"reused-with-detail";
         previous.detailTimestamp=detail.osm3s?.timestamp_osm_base||null;
     }
     // Never replace a richer raw snapshot with a poorer tile-only one.
@@ -248,6 +264,7 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
     acquisition:acquired.acquisition,
     previous_prepared_at:acquired.previousPreparedAt||null,
     detail_timestamp:acquired.detailTimestamp||null,
+    road_timestamp:acquired.roadTimestamp||null,
     coverage,
     orientation_names:orientationNames,
     osm_timestamp: parsed.vectors.timestamp,

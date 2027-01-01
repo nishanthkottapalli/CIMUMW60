@@ -1,5 +1,5 @@
 import { COLOURS, defaultLayers, markerColour, featureName, createMapLabels, isVegetation, treeDimensions } from "./map-style.mjs";
-import { width } from "./geography.mjs";
+import { roadPixelStyle,roadSpec } from "./geometry/road-spec.mjs";
 import { clamp, leafletResolution, leafletZoom } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 
@@ -31,6 +31,15 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     let needsInitialFit = false;
     const layers = defaultLayers();
     const groups = new Map();
+    const roadPaths=[];let roadResolution=null;
+    function updateRoadStyles(resolution){
+        if(roadResolution===resolution)return;
+        roadResolution=resolution;
+        for(const row of roadPaths){
+            const style=roadPixelStyle(row.tags,row.layer,resolution,row.context);
+            row.path.setStyle(row.casing?{...style,color:"#8e9693",weight:style.weight+1.2}:style);
+        }
+    }
     map.createPane("ward-context-ground");map.getPane("ward-context-ground").style.zIndex="204";
     map.createPane("ward-ground");map.getPane("ward-ground").style.zIndex="205";
     map.createPane("ward-outline");map.getPane("ward-outline").style.zIndex="410";
@@ -51,7 +60,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     }
 
     function notify() {
-        if(!disposed){const view=getView();labels?.update(point=>{const p=map.latLngToContainerPoint(toLatLng(point));return [p.x,p.y];},view.metresPerPixel,layers);options.onViewChange?.(view);}
+        if(!disposed){const view=getView();updateRoadStyles(view.metresPerPixel);labels?.update(point=>{const p=map.latLngToContainerPoint(toLatLng(point));return [p.x,p.y];},view.metresPerPixel,layers);options.onViewChange?.(view);}
     }
 
     function fit() {
@@ -101,7 +110,8 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         // Context geometry is read-only and shares one renderer.
         const renderer=contextRenderer=L.svg({pane:"ward-context",padding:.25});
         L.geoJSON(contextRows,{pane:"ward-context",renderer,interactive:false,
-            style:f=>{const layer=f.properties.layer,colour=layer==="landuse"&&isVegetation(f)?"#527760":contextColours[layer]||"#83949b";return {color:colour,weight:layer==="road"?Math.max(2,Math.min(6,width(f.properties.tags)*.45)):layer==="tree"?2:1,fillColor:colour,fillOpacity:layer==="building"?.85:1,opacity:1};},
+            style:f=>{const layer=f.properties.layer,colour=layer==="landuse"&&isVegetation(f)?"#527760":contextColours[layer]||"#83949b";return {color:colour,weight:layer==="tree"?2:1,fillColor:colour,fillOpacity:layer==="building"?.85:1,opacity:1,...(["road","footpath"].includes(layer)?roadPixelStyle(f.properties.tags,layer,getView().metresPerPixel,true):{})};},
+            onEachFeature:(f,p)=>{if(["road","footpath"].includes(f.properties.layer)&&["LineString","MultiLineString"].includes(f.geometry.type))roadPaths.push({path:p,tags:f.properties.tags,layer:f.properties.layer,context:true});},
             pointToLayer:(f,p)=>{const layer=f.properties.layer,colour=contextColours[layer]||"#83949b";return L.circleMarker(p,{renderer,pane:"ward-context",radius:layer==="tree"?3:2,color:colour,fillColor:colour,fillOpacity:.85,weight:1,interactive:false});}
         }).addTo(group("context"));
     }
@@ -114,22 +124,27 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         const tags=feature.properties.tags||{};
         if(tags.kind==="road_label"||feature.geometry.type==="Point"&&["road","footpath","building"].includes(layer))continue;
         const colour=layer==="landuse"&&isVegetation(feature)?COLOURS.vegetation:COLOURS[layer]||"#8a999b";
-        const roadWeight=Math.max(2,Math.min(8,width(tags)*.5));
-        if(options.reportPicker&&layer==="road")L.geoJSON(feature,{pane:"picker-roadCasing",interactive:false,style:{color:"#a6a7a9",weight:roadWeight+2,opacity:1}}).addTo(group(layer));
+        const road=["road","footpath"].includes(layer),lineRoad=road&&["LineString","MultiLineString"].includes(feature.geometry.type);
+        const roadStyle=roadPixelStyle(tags,layer,getView().metresPerPixel);
+        if(options.reportPicker&&lineRoad&&layer==="road"&&!roadSpec(tags,layer).underground){
+            L.geoJSON(feature,{pane:"picker-roadCasing",interactive:false,style:{...roadStyle,color:"#8e9693",weight:roadStyle.weight+1.2},
+                onEachFeature:(_,p)=>roadPaths.push({path:p,tags,layer,casing:true})}).addTo(group(layer));
+        }
         const pickerStyle={landuse:{color:"#c8d3c4",weight:.6,fillColor:"#e0e9d9",fillOpacity:1},water:{color:"#a9c5d8",weight:1.5,fillColor:"#cddfe9",fillOpacity:1},building:{color:"#969a9d",weight:.65,fillColor:"#c8cace",fillOpacity:.9},road:{color:"#ffffff",weight:3,opacity:1},footpath:{color:"#a6a09a",weight:1,dashArray:"3 3",opacity:.85}};
         const geometry = L.geoJSON(feature, {
             ...(options.reportPicker&&pickerStyle[layer]?{pane:"picker-"+layer}:{}),
             bubblingMouseEvents: false,
             style: {
                 color: layer === "road" ? "#b1b4ad" : colour,
-                weight: layer === "road" ? roadWeight : layer==="tree"?3:1,
+                weight: layer==="tree"?3:1,
                 fillColor: colour,
                 fillOpacity: 0.78,
                 bubblingMouseEvents: false,
                 ...(options.reportPicker?pickerStyle[layer]:{}),
-                ...(layer==="road"?{weight:roadWeight}:{}),
+                ...(lineRoad?roadStyle:road?{color:roadStyle.color,fillColor:roadStyle.color,weight:1,fillOpacity:.95}:{}),
                 ...(layer==="landuse"&&isVegetation(feature)?{fillColor:COLOURS.vegetation,fillOpacity:.85}:{} )
             },
+            onEachFeature:(_,p)=>{if(lineRoad)roadPaths.push({path:p,tags,layer});},
             pointToLayer: (_, point) => L.circleMarker(point, {
                 radius: layer === "tree" ? Math.max(3,Math.min(7,treeDimensions(tags).crown*.75)) : 4,
                 color: layer==="tree"?"#2d6741":colour,fillColor:colour,weight:layer==="tree"?1.5:1,fillOpacity: 0.85, bubblingMouseEvents: false

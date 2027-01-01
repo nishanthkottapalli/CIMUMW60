@@ -1,3 +1,4 @@
+import {roadSpec} from "./geometry/road-spec.mjs";
 /**
  * Read-only public experience. Deliberately independent of OPFS, fixtures,
  * field observation controllers and the private MLOps exchange.
@@ -138,6 +139,12 @@ function selectPoint(point, feature) {
         if(feature.properties.reviewed){const source=feature.properties.source;detail.append(node("p","Human-reviewed · "+source.kind+" · "+source.observed_on+(source.accuracy_m===null?"":" · "+source.accuracy_m+" m accuracy")),node("p",source.attribution+" · "+source.reference+" · "+source.licence));}
         if (feature.properties.layer === "tree" && feature.geometry.type === "Point") {
             const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
+            if(feature.properties.treeModel)detail.append(node("p","Illustrative "+feature.properties.treeModel+" model"));
+        }
+        if(["road","footpath"].includes(feature.properties.layer)){
+            const spec=roadSpec(feature.properties.tags,feature.properties.layer);
+            detail.append(node("p",spec.width.toFixed(1)+" m · "+spec.widthSource));
+            if(spec.bridge||spec.underground)detail.append(node("p",spec.bridge?"Mapped bridge · elevation not measured":"Mapped underground segment"));
         }
         if (feature.properties.layer === "building") {
             const measurement=buildingSpec(feature.properties.tags);

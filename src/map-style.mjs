@@ -47,7 +47,7 @@ export const markerColour = category =>
 export const featureSearchText=f=>[f.properties.tags?.name,f.properties.tags?.["name:en"],
     f.properties.tags?.alt_name,f.properties.tags?.loc_name,f.properties.tags?.official_name,f.properties.tags?.ref]
     .filter(Boolean).join(" ").toLocaleLowerCase();
-export const isVegetation=f=>["wood","scrub","grassland","wetland","forest","grass","park","garden","village_green","recreation_ground"].some(v=>Object.values(f.properties.tags||{}).includes(v));
+export const isVegetation=f=>["wood","scrub","grassland","wetland","forest","grass","park","garden","village_green","recreation_ground","mangrove","mangroves"].some(v=>Object.values(f.properties.tags||{}).includes(v));
 
 export function treeDimensions(tags={}){
     const value=(key,min,max)=>{const n=Number(String(tags[key]||"").trim().replace(/\s*m$/i,""));return n>=min&&n<=max?n:null;};

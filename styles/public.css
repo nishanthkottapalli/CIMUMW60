@@ -57,20 +57,6 @@ h3 { font-size: 15px; line-height: 1.4; font-weight: 650; }
     border-bottom: 1px solid var(--border);
     background: var(--surface);
 }
-.brand {
-    display: inline-flex; align-items: center; gap: 11px;
-    text-decoration: none; color: var(--ink); min-width: 0;
-}
-.brand-mark {
-    display: grid; place-items: center;
-    background: #173d3b; color: #fff;
-    font-size: 25px; font-weight: 780; letter-spacing: -.09em;
-    width: 46px; height: 46px; border-radius: 12px;
-    position: relative;
-}
-.brand-mark span { position: absolute; color: #84d4c2; right: 5px; bottom: 5px; font-size: 24px; }
-.brand-wordmark { font-size: 20px; line-height: 1.15; font-weight: 730; letter-spacing: -.04em; }
-.brand-wordmark small { display: block; font-size: 10px; margin-top: 5px; font-weight: 550; color: var(--muted); letter-spacing: .015em; }
 .main-nav { display: flex; gap: 6px; align-items: center; }
 .main-nav button { border: 0; background: transparent; color: var(--muted); font-size: 14px; padding: 9px 14px; white-space: nowrap; }
 .main-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-dark); }
@@ -177,9 +163,6 @@ dialog::backdrop { background: #132b30a8; }
 }
 @media (max-width: 700px) {
     .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 11px 14px 9px; }
-    .brand-mark { width: 40px; height: 40px; font-size: 23px; }
-    .brand-wordmark { font-size: 18px; }
-    .brand-wordmark small { font-size: 9px; }
     .report-button { grid-column: 2; grid-row: 1; font-size: 11px; padding: 8px 10px; }
     .main-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; gap: 4px; }
     .main-nav button { flex: 1; font-size: 12px; min-height: 42px; padding: 8px 5px; }
@@ -252,9 +235,6 @@ dialog::backdrop { background: #132b30a8; }
 
 /* Saaf Sadak reference: simple three-destination navigation and icon-led reports. */
 .topbar { padding: 16px 4vw; }
-.brand-mark { background: #1c1c1e; }
-.brand-mark span { color: #ed4237; }
-.brand-wordmark { font-size: 20px; }
 .main-nav button[aria-current="page"] { background: transparent; color: var(--ink); box-shadow: inset 0 -2px #1c1c1e; border-radius: 0; }
 .primary, .link-button.primary { background: #1c1c1e; border-color: #1c1c1e; }
 .primary:hover { background: #38383c; }

@@ -12,7 +12,7 @@ import {validateSceneAssets} from "../src/scene/assets.mjs";
 const allowed = new Set([
     ...SCENE_MODULES, "data/scene-assets.json",
     ".nojekyll", "index.html", "report.html", "service-worker.js",
-    "styles/public.css", "styles/map-controls.css",
+    "styles/public.css", "styles/map-controls.css", "styles/brand.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs",
     "src/ward-display.mjs", "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
     "src/map-navigation.mjs", "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/mumbai-context.mjs",
@@ -53,6 +53,14 @@ const publication = JSON.parse(await fs.readFile("_site/data/publication.json", 
 validatePublication(publication);
 assert.deepEqual(publication,JSON.parse(await fs.readFile("publication/current.json","utf8")));
 const html = await fs.readFile("_site/index.html", "utf8");
+const reportHTML=await fs.readFile("_site/report.html","utf8");
+for(const page of [html,reportHTML]){
+    assert.ok(page.includes('class="brand cw-brand"'));
+    assert.ok(page.includes('class="brand-mark" aria-hidden="true">60<span>.</span>'));
+    assert.ok(page.includes("Civic Intelligence · Mumbai Ward 60"));
+    assert.ok(!page.includes("<!-- CW60_BRAND -->"));
+}
+assert.ok(!reportHTML.includes('aria-label="Main navigation"'),"Reporting must not restore old map/board tabs");
 assert.ok(html.includes("./src/public-app.mjs"));
 assert.ok(html.includes('name="cimumw60-revision" content="' + (process.env.GITHUB_SHA || "local") + '"'));
 assert.ok(!html.includes("./src/app.mjs"));

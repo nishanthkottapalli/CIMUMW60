@@ -43,8 +43,9 @@ export function styleProperties(layer, properties) {
     if (layer === "transportation") {
         const kind = String(properties.class || "");
         if (["rail", "transit", "aerialway", "ferry"].includes(kind)) return null;
-        const foot = ["path", "footway", "pedestrian", "cycleway", "track"].includes(kind);
-        return { layer: foot ? "footpath" : "road", tags: { highway: foot ? "path" : kind || "road", ...names } };
+        const foot = ["path", "footway", "pedestrian", "cycleway", "steps"].includes(kind);
+        const structure=properties.brunnel==="bridge"?{bridge:"yes"}:properties.brunnel==="tunnel"?{tunnel:"yes"}:{};
+        return {layer:foot?"footpath":"road",tags:{highway:kind||"road",...structure,...names}};
     }
     if (layer === "transportation_name" && names.name && !["rail","transit","aerialway","ferry"].includes(String(properties.class))) return {layer:"poi",tags:{...names,kind:"road_label"}};
     if (layer === "poi" && names.name) return {layer:"poi",tags:{...names,kind:String(properties.class||"place")}};

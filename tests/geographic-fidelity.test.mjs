@@ -29,6 +29,8 @@ test("mapped trees, rows, vegetation and public landmarks survive raw OSM parsin
 });
 test("tile fallback retains names and separates name anchors from road geometry",()=>{
     assert.deepEqual(styleProperties("transportation",{class:"primary",name:"Fixture arterial"}).tags,{highway:"primary",name:"Fixture arterial"});
+    assert.equal(styleProperties("transportation",{class:"track"}).layer,"road");
+    assert.equal(styleProperties("transportation",{class:"primary",brunnel:"bridge"}).tags.bridge,"yes");
     assert.equal(styleProperties("transportation_name",{class:"primary",name:"Fixture arterial"}).tags.kind,"road_label");
     assert.equal(styleProperties("poi",{class:"school",name:"Fixture school"}).layer,"poi");
     assert.equal(styleProperties("park",{class:"park",name:"Fixture park"}).tags.name,"Fixture park");
