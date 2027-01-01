@@ -35,6 +35,7 @@ async function walk(directory) {
 }
 
 await walk("_site");
+if(process.env.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED!=="1")await assert.rejects(fs.access("_site/data/ward60-boundary.json"),/ENOENT/);
 const reviewed=await readRelease(async url=>new Response(await fs.readFile(url)),new URL("../_site/data/geography/ward60/",import.meta.url));
 const sourceRelease=validateRelease(JSON.parse(await fs.readFile("geography/current.json","utf8")));
 assert.deepEqual({...reviewed,assets:reviewed.assets.slice().sort((a,b)=>a.id.localeCompare(b.id))},{...sourceRelease,assets:sourceRelease.assets.slice().sort((a,b)=>a.id.localeCompare(b.id))});
@@ -53,8 +54,11 @@ for (const file of ["src/fixtures.mjs", "src/app.mjs", "src/files.mjs",
 console.log("Public build contains no fabricated cases or private reporting source.");
 
 try {
-    const boundary=publishedBoundary(JSON.parse(await fs.readFile("_site/data/ward60-boundary.json","utf8")));
+    const boundary=publishedBoundary(JSON.parse(await fs.readFile("build/verified-ward60.json","utf8")));
     assert.equal(boundary.features.length,1);
+    if(process.env.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED==="1"){
+        assert.deepEqual(publishedBoundary(JSON.parse(await fs.readFile("_site/data/ward60-boundary.json","utf8"))),boundary);
+    }else await assert.rejects(fs.access("_site/data/ward60-boundary.json"),/ENOENT/);
     const manifest = JSON.parse(await fs.readFile("_site/data/public-geography/manifest.json", "utf8"));
     const raw = await fs.readFile("_site/data/public-geography/osm.json");
     assert.equal(manifest.schema, "cimumw60.public-osm.v1");

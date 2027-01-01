@@ -59,11 +59,12 @@ if (publicBuild) {
     await buildEvaluation(output);
     await buildGeography(output);
 
-    // Bundle the verified electoral polygon, independent of runtime mirror availability.
-    try {
+    // Verification is not a redistribution licence. Keep the source fixture
+    // outside Pages unless the operator has documented applicable permission.
+    if(process.env.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED==="1"){
         const boundary=publishedBoundary(JSON.parse(await fs.readFile("build/verified-ward60.json","utf8")));
         await fs.writeFile(path.join(output,"data/ward60-boundary.json"),JSON.stringify(boundary));
-    } catch(error) { if(error.code !== "ENOENT") throw error; }
+    }else console.log("Boundary redistribution not confirmed; use pinned publisher at runtime.");
 
     // Only the two named public ODbL geography files may enter Pages.
     try {
