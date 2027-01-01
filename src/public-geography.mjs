@@ -131,7 +131,7 @@ export async function loadPublishedBoundary({ offlineOnly = false } = {}) {
     // Either mirror may be blocked by a network or browser. Do not wait for
     // the primary timeout before trying the second public source.
     const boundary = await Promise.any(
-        [BOUNDARY_URL, BOUNDARY_MIRROR].map(async source =>
+        [new URL("../data/ward60-boundary.json", import.meta.url).href, BOUNDARY_URL, BOUNDARY_MIRROR].map(async source =>
             publishedBoundary(await fetchJSON(source))
         )
     ).catch(() => { throw Error("Neither published boundary source was available"); });

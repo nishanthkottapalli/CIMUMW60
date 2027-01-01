@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { buildEvaluation } from "./build-evaluation.mjs";
 import { validatePublication } from "../src/publication.mjs";
+import { publishedBoundary } from "../src/public-geography.mjs";
 
 const publicBuild = true;
 const output = publicBuild ? "_site" : ".";
@@ -37,7 +38,7 @@ if (publicBuild) {
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
-        "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
+        "src/maps.mjs", "src/ward-display.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
         "src/geography.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
         "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
@@ -55,6 +56,12 @@ if (publicBuild) {
     const publication = validatePublication(JSON.parse(await fs.readFile(sourcePublication,"utf8")));
     await fs.writeFile(path.join(output,"data/publication.json"),JSON.stringify(publication,null,2)+"\n");
     await buildEvaluation(output);
+
+    // Bundle the verified electoral polygon, independent of runtime mirror availability.
+    try {
+        const boundary=publishedBoundary(JSON.parse(await fs.readFile("build/verified-ward60.json","utf8")));
+        await fs.writeFile(path.join(output,"data/ward60-boundary.json"),JSON.stringify(boundary));
+    } catch(error) { if(error.code !== "ENOENT") throw error; }
 
     // Only the two named public ODbL geography files may enter Pages.
     try {
@@ -82,6 +89,10 @@ for (const file of ["three.module.js", "three.core.js"]) {
     await copy(path.join("node_modules/three/build", file), path.join(vendor, "three", file));
 }
 await copy("node_modules/three/LICENSE", path.join(vendor, "three/LICENSE"));
+await copy("node_modules/polygon-clipping/dist/polygon-clipping.umd.min.js",path.join(vendor,"polygon-clipping/polygon-clipping.umd.min.js"));
+const clipLicense=(await fs.readdir("node_modules/polygon-clipping")).find(name=>/^license(?:\.|$)/i.test(name));
+if(!clipLicense)throw Error("Missing polygon-clipping licence");
+await copy(path.join("node_modules/polygon-clipping",clipLicense),path.join(vendor,"polygon-clipping/LICENSE"));
 
 console.log(publicBuild
     ? "Public Ward 60 map, evaluation report form and reviewed publication built"

@@ -2,14 +2,14 @@ import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { SOURCE_REVISION } from "../src/public-geography.mjs";
+import { SOURCE_REVISION, publishedBoundary } from "../src/public-geography.mjs";
 import { validatePublication } from "../src/publication.mjs";
 
 const allowed = new Set([
     ".nojekyll", "index.html", "report.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs",
-    "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
+    "src/ward-display.mjs", "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
     "src/map-navigation.mjs", "src/geography.mjs", "src/public-geography.mjs",
     "src/taxonomy.mjs", "src/category-guide.mjs", "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs",
     "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg",
@@ -18,7 +18,8 @@ const allowed = new Set([
     "vendor/leaflet/images/layers-2x.png", "vendor/leaflet/images/marker-icon.png",
     "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png",
     "vendor/three/three.module.js", "vendor/three/three.core.js", "vendor/three/LICENSE",
-    "data/publication.json", "data/public-geography/osm.json",
+    "vendor/polygon-clipping/polygon-clipping.umd.min.js", "vendor/polygon-clipping/LICENSE",
+    "data/ward60-boundary.json", "data/publication.json", "data/public-geography/osm.json",
     "data/public-geography/manifest.json"
 ]);
 
@@ -47,6 +48,8 @@ for (const file of ["src/fixtures.mjs", "src/app.mjs", "src/files.mjs",
 console.log("Public build contains no fabricated cases or private reporting source.");
 
 try {
+    const boundary=publishedBoundary(JSON.parse(await fs.readFile("_site/data/ward60-boundary.json","utf8")));
+    assert.equal(boundary.features.length,1);
     const manifest = JSON.parse(await fs.readFile("_site/data/public-geography/manifest.json", "utf8"));
     const raw = await fs.readFile("_site/data/public-geography/osm.json");
     assert.equal(manifest.schema, "cimumw60.public-osm.v1");
