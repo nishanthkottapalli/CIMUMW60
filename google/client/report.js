@@ -183,7 +183,9 @@
         // OSM nodes with highway/building tags are not street centre lines or
         // footprints. Suppress them instead of creating Leaflet image markers.
         const features=world.vectors.features;
-        if(world.contextFeatures?.length)L.geoJSON(world.contextFeatures,{pane:"report-context",interactive:false,style:{color:"#617781",weight:2,fillOpacity:.35},pointToLayer:(_,p)=>L.circleMarker(p,{radius:3,color:"#617781",interactive:false})}).addTo(vectorLayer);
+        if(world.contextGround)L.geoJSON({type:"Feature",properties:{},geometry:world.contextGround},{pane:"report-context",interactive:false,style:{stroke:false,fillColor:"#63727c",fillOpacity:1}}).addTo(vectorLayer);
+        const contextColours={building:"#a1adb2",road:"#bdc8cc",footpath:"#8da0a8",water:"#476a82",landuse:"#788780",tree:"#4c805c",poi:"#9baeb6"};
+        if(world.contextFeatures?.length){const renderer=L.canvas({pane:"report-context"});L.geoJSON(world.contextFeatures.filter(f=>f.properties.tags?.kind!=="road_label"),{renderer,pane:"report-context",interactive:false,style:f=>({color:contextColours[f.properties.layer]||"#83949b",weight:f.properties.layer==="road"?3:1,fillOpacity:.85}),pointToLayer:(f,p)=>L.circleMarker(p,{renderer,pane:"report-context",radius:3,color:contextColours[f.properties.layer]||"#83949b",interactive:false})}).addTo(vectorLayer);}
         const lines=feature=>["LineString","MultiLineString"].includes(feature.geometry.type);
         const polygons=feature=>["Polygon","MultiPolygon"].includes(feature.geometry.type);
         const buckets=[
@@ -227,7 +229,7 @@
         $("map").dataset.vectorCount=String(drawn);
         $("map").dataset.pointCount=String(features.filter(f=>f.geometry.type==="Point").length);
         map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
-        if(world.vectors.tileDerived)map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
+        if(world.vectors.tileDerived||(world.contextExtended&&world.regionalContext?.tileDerived))map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
     }
 
     function searchMappedPlaces() {
@@ -359,7 +361,9 @@
             if(result){
                 try{
                     const {wardDisplayWorld}=await import("./src/ward-display.mjs");
-                    const world=await wardDisplayWorld(result.geo.snapshotWorld(result.snapshot,boundary?{type:"FeatureCollection",features:[boundary]}:null));
+                    const {loadMumbaiContext,attachMumbaiContext}=await import("./src/mumbai-context.mjs");
+                    const region=await loadMumbaiContext({offlineOnly:!navigator.onLine}).catch(()=>null);
+                    const world=await wardDisplayWorld(attachMumbaiContext(result.geo.snapshotWorld(result.snapshot,boundary?{type:"FeatureCollection",features:[boundary]}:null),region));
                     if(world)drawVectors(world);
                 }catch{}
             }

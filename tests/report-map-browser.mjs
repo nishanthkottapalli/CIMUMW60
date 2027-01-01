@@ -19,6 +19,7 @@ for(let i=0;i<12;i++){
     features.push(feature("point-"+i,i%2?"road":"building",{type:"Point",coordinates:[x,y]},{name:"Tag node "+i}));
 }
 features.push(feature("exterior","road",{type:"LineString",coordinates:[[72.8195,19.14],[72.8196,19.141]]},{highway:"residential",name:"Exterior fixture road"}));
+features.push(feature("exterior-building","building",{type:"Polygon",coordinates:[[[72.8193,19.139],[72.8196,19.139],[72.8196,19.1393],[72.8193,19.1393],[72.8193,19.139]]]},{building:"yes"}));
 features.push(feature("tree","tree",{type:"Point",coordinates:[72.825,19.141]},{natural:"tree",height:"8",diameter_crown:"5"}));
 features.push(feature("row","tree",{type:"LineString",coordinates:[[72.824,19.141],[72.825,19.142]]},{natural:"tree_row"}));
 features.push(feature("school","poi",{type:"Point",coordinates:[72.8253,19.1413]},{amenity:"school",name:"Fixture school"}));
@@ -54,6 +55,7 @@ async function contextFor(viewport,mode="full"){
             contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)
         }));
     }
+    await context.route("**/data/mumbai-context.json",route=>route.fulfill({status:404,body:"Local fixture only"}));
     await context.route("**/data/public-geography/**",route=>{
         if(mode==="no-vectors")return route.abort();
         const url=new URL(route.request().url());
@@ -111,6 +113,8 @@ try{
         assert.equal(await page.locator("#place-results button").count(),1);
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
         assert.ok(Number(await page.locator("#map").getAttribute("data-context-count"))>=3);
+        assert.equal(await page.locator("#map").getAttribute("data-context-building-count"),"1");
+        assert.equal(await page.locator("#map").getAttribute("data-regional-context"),"local");
         await page.locator("#place-search").fill("Fixture street 5");
         await page.locator("#place-results button").first().click();
         assert.match(await page.locator("#pin-status").textContent(),/Centred on Fixture street 5/);
@@ -131,7 +135,7 @@ try{
         assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
-        assert.ok(await page.locator("#map .leaflet-ward-context-pane path").count()>0);
+        assert.ok(await page.locator("#map .leaflet-ward-context-pane canvas").count()>0);
         await page.locator("#fit").click();
         await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});
         assert.equal(await page.locator("#lat").inputValue(),lat,"Exterior clicks must not move an existing pin");

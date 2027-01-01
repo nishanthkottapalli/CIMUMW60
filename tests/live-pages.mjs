@@ -46,6 +46,13 @@ try {
         document.querySelector("#mode3d")?.disabled === false,
         {}, { timeout: 90000 });
     const geography = await page.locator("#geo-label").textContent();
+    const regionalResponse=await context.request.get(url+"data/mumbai-context.json");
+    assert.ok(regionalResponse.ok());
+    const regional=await regionalResponse.json();
+    if(regional.state==="available"){
+        assert.equal(await page.locator("#map").getAttribute("data-regional-context"),"extended");
+        assert.ok(Number(await page.locator("#map").getAttribute("data-context-building-count"))>=100);
+    }else console.log("Live regional acquisition unavailable; local context only");
     assert.match(geography, /OSM vectors/);
     assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
     assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
@@ -80,6 +87,7 @@ try {
     assert.match(await page.locator("#map-status").textContent(),/Verified OSM/);
     assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
     assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
+    if(regional.state==="available")assert.equal(await page.locator("#map").getAttribute("data-regional-context"),"extended");
     assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
     assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
     assert.equal(await page.locator(".category-buttons button svg use").count(),21);
