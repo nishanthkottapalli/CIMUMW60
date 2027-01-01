@@ -1,5 +1,5 @@
 /** Presentation geography: do not mutate the acquisition snapshot or report coordinates. */
-import {bounds, points, parts, lines, membership} from "./geography.mjs";
+import {bounds, points, parts, lines, membership, buffered} from "./geography.mjs";
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const equal=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-10;
@@ -67,13 +67,41 @@ export function clipWardWorld(world, intersection){
     return {...world,wardClipped:true,boundaryOnly:features.length===0,
         vectors:{...world.vectors,features,warnings:[...(world.vectors.warnings||[]),...warnings]}};
 }
+/** Separate orientation-only context from jurisdiction. The acquisition bounds
+ * are not a ward and the original electoral geometry is never expanded.
+ */
+export function contextualWardWorld(world,boolean){
+    const interior=clipWardWorld(world,boolean.intersection);
+    if(!interior)return null;
+    const requested=buffered(world.ward,300);
+    const actual=world.contextExtent||buffered(world.ward,80);
+    const extent=[Math.max(requested[0],actual[0]),Math.max(requested[1],actual[1]),
+        Math.min(requested[2],actual[2]),Math.min(requested[3],actual[3])];
+    if(extent[0]>=extent[2]||extent[1]>=extent[3])return {...interior,contextFeatures:[]};
+    const [w,s,e,n]=extent;
+    const rectangle=[[[w,s],[e,s],[e,n],[w,n],[w,s]]];
+    const outside=boolean.difference([rectangle],parts(world.ward.geometry));
+    if(!outside.length)return {...interior,contextFeatures:[]};
+    const mask={type:"Feature",properties:{context:true},geometry:{type:"MultiPolygon",coordinates:outside}};
+    const candidates=world.vectors.features.filter(f=>{
+        const {layer,tags}=f.properties,kind=f.geometry.type;
+        if(["road","footpath","water"].includes(layer))return lines(f.geometry).length||layer==="water"&&parts(f.geometry).length;
+        if(layer==="tree")return kind==="Point"||lines(f.geometry).length;
+        if(layer==="landuse")return ["park","garden","wood","forest","grass","grassland","scrub","wetland","village_green","recreation_ground"].some(v=>Object.values(tags||{}).includes(v));
+        return layer==="poi"&&!!(tags?.name||tags?.["name:en"]);
+    });
+    const clipped=clipWardWorld({...world,ward:mask,bounds:extent,vectors:{...world.vectors,features:candidates}},boolean.intersection);
+    const contextFeatures=clipped.vectors.features.filter(f=>f.geometry.type!=="Point"||membership(f.geometry.coordinates,world.ward)==="outside")
+        .map(f=>({...f,properties:{...f.properties,context:true}}));
+    return {...interior,contextFeatures,contextBounds:extent};
+}
 export async function wardDisplayWorld(world){
     if(!world?.ward)return null;
     if(world.wardClipped)return world;
     if(!world.vectors.features.length)return {...world,wardClipped:true};
     await import("../vendor/polygon-clipping/polygon-clipping.umd.min.js");
-    const intersection=globalThis.polygonClipping?.intersection;
-    if(typeof intersection!=="function")throw Error("Ward clipping engine unavailable");
-    return clipWardWorld(world,intersection);
+    const boolean=globalThis.polygonClipping;
+    if(typeof boolean?.intersection!=="function"||typeof boolean?.difference!=="function")throw Error("Ward clipping engine unavailable");
+    return contextualWardWorld(world,boolean);
 }
 export const insideDisplayWard=(world,point)=>!!world?.ward&&admitted(point,world.ward);

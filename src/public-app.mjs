@@ -5,7 +5,7 @@
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
-import { LAYERS, defaultLayers, featureName } from "./map-style.mjs";
+import { LAYERS, defaultLayers, featureName, featureSearchText, treeDimensions } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
 import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
@@ -78,6 +78,7 @@ function renderLayers() {
     $("layer-list").replaceChildren();
     const available = new Set(state.world?.vectors.features.map(item => item.properties.layer));
     if (state.world?.ward) available.add("boundary");
+    if (state.world?.contextFeatures?.length) available.add("context");
     if (state.hotspots.length) available.add("issues");
     for (const layer of LAYERS) {
         if (!available.has(layer.id)) continue;
@@ -129,6 +130,9 @@ function selectPoint(point, feature) {
     if (feature) {
         const layer = LAYERS.find(item => item.id === feature.properties.layer);
         if (layer) detail.append(node("p", layer.label));
+        if (feature.properties.layer === "tree" && feature.geometry.type === "Point") {
+            const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
+        }
         if (feature.properties.layer === "building") {
             const measurement = height(feature.properties.tags);
             detail.append(node("p", measurement.value + " m · " + measurement.source));
@@ -314,15 +318,13 @@ function searchPlaces() {
     const results = $("place-results");
     results.replaceChildren();
 
-    const named = (state.world?.vectors.features || []).filter(feature =>
-        feature.properties.tags?.name || feature.properties.tags?.["name:en"]
-    );
+    const named = [...(state.world?.vectors.features||[]),...(state.world?.contextFeatures||[])].filter(feature=>feature.properties.tags?.name||feature.properties.tags?.["name:en"]);
     $("place-search-hint").textContent = named.length
         ? "Search " + named.length.toLocaleString("en-IN") + " named mapped features, locally."
         : "Named features depend on the available OSM source. You can also select a point on the map.";
 
     if (!query) return;
-    const matches = named.filter(feature => featureName(feature).toLowerCase().includes(query));
+    const matches = named.filter(feature => featureSearchText(feature).includes(query));
     const unique = new Map();
     for (const item of matches) {
         const key = featureName(item) + "|" + item.properties.layer;
@@ -332,14 +334,15 @@ function searchPlaces() {
     for (const feature of [...unique.values()].slice(0, 8)) {
         const button = node("button", featureName(feature), "search-result");
         const layer = LAYERS.find(item => item.id === feature.properties.layer);
-        button.append(node("small", layer?.label || "Mapped place"));
+        button.append(node("small", feature.properties.context?"Outside ward · "+(layer?.label||"Mapped place"):layer?.label||"Mapped place"));
         button.onclick = () => {
             const point = placePoint(feature);
-            state.layers[feature.properties.layer] = true;
+            state.layers[feature.properties.context?"context":feature.properties.layer] = true;
             state.map?.setLayers(state.layers);
             renderLayers();
-            selectPoint(point, feature);
-            state.map?.focus(point);
+            if(feature.properties.context||!insideDisplayWard(state.world,point)){
+                const view=state.map?.getView();if(view)state.map.setView({...view,centre:point,metresPerPixel:Math.min(view.metresPerPixel,.8)});
+            }else{selectPoint(point, feature);state.map?.focus(point);}
             results.replaceChildren();
             $("map").scrollIntoView({ block: "nearest" });
         };
@@ -445,14 +448,18 @@ function renderData() {
         : "OpenStreetMap road, building and public-space vectors";
     for (const [label, count] of [
         ["Road vectors", features.filter(item => item.properties.layer === "road").length],
-        ["Building features", features.filter(item => item.properties.layer === "building").length]
+        ["Building features", features.filter(item => item.properties.layer === "building").length],
+        ["Mapped tree points", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type==="Point").length],
+        ["Mapped tree rows", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type!=="Point").length],
+        ["Context features", state.world?.contextFeatures?.length||0]
     ]) {
         const stat = node("div", undefined, "geo-stat");
         stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
         $("geo-stats").append(stat);
     }
     $("source-date").textContent = (state.world?.ward ? "Electoral vintage: " + VINTAGE : "Electoral outline unavailable") +
-        (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable");
+        (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable")+
+        (state.snapshot?.manifest.reused?" · reused snapshot":"")+". Mapped trees are not a complete inventory.";
 }
 
 function bind() {
