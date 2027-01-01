@@ -14,10 +14,11 @@ function feature(id,layer,geometry,tags){
 }
 for(let i=0;i<12;i++){
     const x=72.823+i*.0002,y=19.137+i*.0003;
-    features.push(feature("road-"+i,"road",{type:"LineString",coordinates:[[72.821,y],[72.829,y]]},{highway:"residential",name:"Fixture street "+i}));
+    features.push(feature("road-"+i,"road",{type:"LineString",coordinates:[[i===0?72.8195:72.821,y],[72.829,y]]},{highway:"residential",name:"Fixture street "+i}));
     features.push(feature("building-"+i,"building",{type:"Polygon",coordinates:[[[x,y],[x+.0001,y],[x+.0001,y+.0001],[x,y+.0001],[x,y]]]},{building:"yes"}));
     features.push(feature("point-"+i,i%2?"road":"building",{type:"Point",coordinates:[x,y]},{name:"Tag node "+i}));
 }
+features.push(feature("exterior","road",{type:"LineString",coordinates:[[72.8195,19.14],[72.8196,19.141]]},{highway:"residential",name:"Exterior fixture road"}));
 const osm={format:"cimumw60.osm-display-v1",licence:"ODbL-1.0",features};
 const manifest={schema:"cimumw60.public-osm.v1",licence:"ODbL-1.0",boundary_revision:SOURCE_REVISION,
     bbox:[72.819,19.128,72.831,19.154],osm_sha256:createHash("sha256").update(JSON.stringify(osm)).digest("hex")};
@@ -44,7 +45,7 @@ async function contextFor(viewport,mode="full"){
         if(request.url().includes("tile.openstreetmap.org"))tileRequests++;
         if(/marker-icon|marker-shadow/.test(request.url()))markerRequests++;
     });
-    for(const url of [BOUNDARY_URL,BOUNDARY_MIRROR]){
+    for(const url of [BOUNDARY_URL,BOUNDARY_MIRROR,"**/data/ward60-boundary.json"]){
         await context.route(url,route=>mode==="no-boundary"?route.abort():route.fulfill({
             contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)
         }));
@@ -81,6 +82,7 @@ try{
         assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#map > canvas").count(),1);
+        assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
         const scale=Number(await page.locator("#map-scale").getAttribute("data-resolution"));
         await page.locator("#map-zoom-in").click();
@@ -94,6 +96,8 @@ try{
         assert.equal(await page.locator("#tiles").count(),0);
         assert.equal(await page.locator("#map .leaflet-marker-pane").locator("img").count(),0);
         assert.ok((await page.locator("#map").boundingBox()).height>=340);
+        await page.locator("#place-search").fill("Exterior fixture road");
+        assert.equal(await page.locator("#place-results button").count(),0);
         await page.locator("#place-search").fill("Fixture street 5");
         await page.locator("#place-results button").first().click();
         assert.match(await page.locator("#pin-status").textContent(),/Centred on Fixture street 5/);
@@ -112,6 +116,11 @@ try{
         assert.equal(await page.locator("#lon").inputValue(),lon);
         assert.equal(await page.locator("#note").inputValue(),"Synthetic draft retained across map modes");
         assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
+        assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
+        await page.locator("#fit").click();
+        await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});
+        assert.equal(await page.locator("#lat").inputValue(),lat,"Exterior clicks must not move an existing pin");
+        assert.equal(await page.locator("#lon").inputValue(),lon);
         await page.locator("#report-mode3d").click();
         await page.waitForFunction(()=>document.querySelector("#map").dataset.mode==="3d"&&!document.querySelector("#retry-map").disabled);
         assert.equal(await page.locator("#lat").inputValue(),lat);
@@ -146,7 +155,8 @@ try{
     await blocked.verify();
     const missing=await contextFor({width:390,height:844},"no-boundary");
     assert.match(await missing.page.locator("#map-status").textContent(),/outline unavailable/);
-    assert.equal(await missing.page.locator("#map").getAttribute("data-vector-count"),"24");
+    assert.equal(await missing.page.locator("#map").getAttribute("data-vector-count"),"0");
+    assert.equal(await missing.page.locator("#map").getAttribute("data-mode"),"2d");
     assert.equal(await missing.page.locator("#send").isDisabled(),true);
     await missing.verify();
     const outline=await contextFor({width:390,height:844},"no-vectors");
