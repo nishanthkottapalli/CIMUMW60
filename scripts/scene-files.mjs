@@ -7,6 +7,8 @@ export const SCENE_MODULES=[
     "src/spatial/overview.mjs",
     "src/spatial/view-panel.mjs",
     "src/scene/lighting.mjs",
+    "src/scene/depth-policy.mjs",
+    "src/geometry/surface-stack.mjs",
     "src/scene/boundary.mjs",
     "src/geometry/elevation.mjs",
     "src/geometry/shapes.mjs",

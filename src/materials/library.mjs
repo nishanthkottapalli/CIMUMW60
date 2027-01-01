@@ -3,6 +3,7 @@
  */
 import {COLOURS} from "../map-style.mjs";
 import {makeWardMask} from "./ward-mask.mjs";
+import {depthStyle} from "../scene/depth-policy.mjs";
 
 export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5});
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
@@ -86,9 +87,12 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
         const key=layer+":"+exterior;
         if(materials.has(key))return materials.get(key);
         const architecture=layer.startsWith("building-");
-        const material=new T.MeshStandardMaterial({color:architecture?"#ffffff":PALETTE[layer]||COLOURS[layer]||"#aeb8b7",
+        const keyColour=layer.startsWith("bridge-")?layer.slice(7):layer;
+        const depth=depthStyle(layer);
+        const material=new T.MeshStandardMaterial({color:architecture?"#ffffff":PALETTE[keyColour]||COLOURS[keyColour]||"#aeb8b7",
             vertexColors:architecture,side:T.DoubleSide,
-            roughness:layer==="water"?.38:layer==="building-glass"?.32:.86,metalness:0});
+            roughness:layer==="water"?.38:layer==="building-glass"?.32:.86,metalness:0,
+            polygonOffset:depth.polygonOffset,polygonOffsetFactor:depth.polygonOffset?-1:0,polygonOffsetUnits:depth.units});
         const uniforms={
             uWardMask:{value:mask},uSatellite:{value:satellite?.texture||mask},
             uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},

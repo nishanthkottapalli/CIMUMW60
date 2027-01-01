@@ -13,6 +13,8 @@ import { markerColour, defaultLayers, createMapLabels } from "./map-style.mjs";
 import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 import {referencePlaneFootprint} from "./spatial/visible-area.mjs";
+import {composeLandCover} from "./geometry/surface-stack.mjs";
+import {cameraDepthRange,sceneHeightRange} from "./scene/depth-policy.mjs";
 
 const RADIANS = Math.PI / 180;
 
@@ -45,7 +47,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     canvas.setAttribute("aria-label", "Interactive 3D map. Arrow keys pan, plus and minus zoom, Q and E rotate.");
 
     const projection = world.projection;
-    const camera = new T.OrthographicCamera(-150, 150, 150, -150, 0.1, 50000);
+    const camera = new T.OrthographicCamera(-150, 150, 150, -150, 0.1, 5000);
     const groups = new Map();
     const terrain=makeElevationSampler(world,world.sceneAssets?.terrain);
     const materials=createMaterials(T,world,terrain,world.sceneAssets?.imagery,options.sceneMode);
@@ -78,14 +80,24 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     // electoral wall. The 2D renderer still uses clipped geography.
     const interiorRows=world.architecture?[...world.vectors.features.filter(f=>f.properties.layer!=="building"),...world.architecture.interior]:world.vectors.features;
     const contextRows=world.architecture?[...(world.contextFeatures||[]).filter(f=>f.properties.layer!=="building"),...world.architecture.context]:(world.contextFeatures||[]);
-    const features=makeBatches(T,{...world,vectors:{features:interiorRows}},key=>materials.get(key),groupFor,false,terrain);
+    const boolean=globalThis.polygonClipping;
+    if(!boolean?.difference||!boolean?.union){await import("../vendor/polygon-clipping/polygon-clipping.umd.min.js");}
+    const clipping=globalThis.polygonClipping;
+    const insideCover=composeLandCover(interiorRows,projection,clipping),outsideCover=composeLandCover(contextRows,projection,clipping);
+    const features=makeBatches(T,{...world,vectors:{features:insideCover.features}},key=>materials.get(key),groupFor,false,terrain);
     const contextObjects=[];
-    if(contextRows.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:contextRows}},
+    if(outsideCover.features.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:outsideCover.features}},
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
     element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
     element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
     element.dataset.treeInstances=String(features.filter(m=>m.isInstancedMesh).reduce((n,m)=>n+m.count,0));
     const nonReportableObjects=new Set(contextObjects);
+    element.dataset.coverTrimmed=String(insideCover.stats.trimmed+outsideCover.stats.trimmed);
+    element.dataset.coverRemoved=String(insideCover.stats.removed+outsideCover.stats.removed);
+    element.dataset.coverSkipped=String(insideCover.stats.skipped+outsideCover.stats.skipped);
+    const heightRange=sceneHeightRange([...floors,...features,...contextObjects]);
+    // Include the exact wall height in the conservative vertical envelope.
+    heightRange.maxY+=80;
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
     element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
     element.dataset.regionalContext=world.contextExtended?"extended":"local";
@@ -154,11 +166,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         camera.bottom = -span / 2;
         const angle = heading * RADIANS;
         const altitude = elevation * RADIANS;
-        const distance = Math.max(1200, span * 1.6);
+        const targetY=terrain.sample(...target);
+        const depth=cameraDepthRange({span,elevation,targetY,...heightRange});
+        const distance=depth.distance;
+        camera.near=depth.near;camera.far=depth.far;
+        element.dataset.depthRange=String(Math.round(depth.far-depth.near));
         const horizontal = Math.cos(altitude) * distance;
         camera.position.set(target[0] + Math.sin(angle) * horizontal,
-            terrain.sample(...target)+Math.sin(altitude) * distance, target[1] + Math.cos(angle) * horizontal);
-        camera.lookAt(target[0], terrain.sample(...target), target[1]);
+            targetY+Math.sin(altitude) * distance, target[1] + Math.cos(angle) * horizontal);
+        camera.lookAt(target[0], targetY, target[1]);
         camera.updateProjectionMatrix();
 
         element.dataset.bearing=String(Math.round(bearing(heading)));

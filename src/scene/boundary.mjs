@@ -8,13 +8,15 @@ export function addWardBoundary(T,world,terrain,groupFor,extentDepth) {
     // Static transparent holographic wall, without an additional animation loop.
     const wallHeight=clamp(extentDepth*.025,28,72);
     const wallMaterial=new T.ShaderMaterial({
-        transparent:true,depthWrite:false,side:T.DoubleSide,
+        transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
         uniforms:{wallHeight:{value:wallHeight},glow:{value:new T.Color("#23f1df")}},
         vertexShader:`attribute float wallProgress; varying float vHeight;
             void main(){vHeight=wallProgress*${wallHeight.toFixed(6)};gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
         fragmentShader:`varying float vHeight;uniform float wallHeight;uniform vec3 glow;
             void main(){float y=clamp(vHeight/wallHeight,0.,1.);
-                float scan=smoothstep(.82,.98,cos(y*56.55));
+                float wave=cos(y*56.55);
+                float aa=max(fwidth(wave),.015);
+                float scan=smoothstep(.82-aa,.98+aa,wave)*(1.-smoothstep(.22,1.,aa));
                 float edge=pow(1.-y,6.)+pow(y,8.);
                 gl_FragColor=vec4(glow,.12+.15*scan+.24*edge);}`
     });
