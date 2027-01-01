@@ -1,0 +1,110 @@
+/** Reproduce the exact v0.5.3 reporting-map defects, without public data writes. */
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {createHash} from "node:crypto";
+import fs from "node:fs/promises";
+import {chromium} from "playwright";
+import {BOUNDARY_URL,BOUNDARY_MIRROR,SOURCE_REVISION} from "../src/public-geography.mjs";
+import {testBoundary} from "./google-harness.mjs";
+const base="http://127.0.0.1:8775/";
+const server=spawn("python3",["-m","http.server","8775","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});
+const features=[];
+function feature(id,layer,geometry,tags){
+    return {type:"Feature",id:"tile/test/"+id,geometry,properties:{layer,tags,tile_derived:true}};
+}
+for(let i=0;i<12;i++){
+    const x=72.823+i*.0002,y=19.137+i*.0003;
+    features.push(feature("road-"+i,"road",{type:"LineString",coordinates:[[72.821,y],[72.829,y]]},{highway:"residential",name:"Fixture street "+i}));
+    features.push(feature("building-"+i,"building",{type:"Polygon",coordinates:[[[x,y],[x+.0001,y],[x+.0001,y+.0001],[x,y+.0001],[x,y]]]},{building:"yes"}));
+    features.push(feature("point-"+i,i%2?"road":"building",{type:"Point",coordinates:[x,y]},{name:"Tag node "+i}));
+}
+const osm={format:"cimumw60.osm-display-v1",licence:"ODbL-1.0",features};
+const manifest={schema:"cimumw60.public-osm.v1",licence:"ODbL-1.0",boundary_revision:SOURCE_REVISION,
+    bbox:[72.819,19.128,72.831,19.154],osm_sha256:createHash("sha256").update(JSON.stringify(osm)).digest("hex")};
+
+let browser;
+async function ready(){
+    for(let attempt=0;attempt<60;attempt++){
+        try{if((await fetch(base)).ok)return;}catch{}
+        await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    throw Error("Report-map test server unavailable");
+}
+async function contextFor(viewport,mode="full"){
+    const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+    let tileRequests=0,markerRequests=0;
+    context.on("request",request=>{
+        if(request.url().includes("tile.openstreetmap.org"))tileRequests++;
+        if(/marker-icon|marker-shadow/.test(request.url()))markerRequests++;
+    });
+    for(const url of [BOUNDARY_URL,BOUNDARY_MIRROR]){
+        await context.route(url,route=>mode==="no-boundary"?route.abort():route.fulfill({
+            contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)
+        }));
+    }
+    await context.route("**/data/public-geography/**",route=>{
+        if(mode==="no-vectors")return route.abort();
+        const url=new URL(route.request().url());
+        if(url.pathname.endsWith("manifest.json"))return route.fulfill({contentType:"application/json",body:JSON.stringify(manifest)});
+        if(url.pathname.endsWith("osm.json"))return route.fulfill({contentType:"application/json",body:JSON.stringify(osm)});
+        return route.abort();
+    });
+    // A deliberate 403, not an assertion that the raster service works.
+    await context.route("https://tile.openstreetmap.org/**",route=>route.fulfill({status:403,body:"Blocked"}));
+    const page=await context.newPage(),errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.goto(base+"report.html?category=R01");
+    await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&
+        !document.querySelector("#map-status")?.textContent.startsWith("Loading"));
+    return {context,page,errors,verify:async()=>{
+        assert.equal(tileRequests,0,"No public raster requests");
+        assert.equal(markerRequests,0,"No marker image asset requests");
+        assert.equal(await page.locator("#map img.leaflet-marker-icon,#map img.leaflet-tile").count(),0);
+        assert.deepEqual(errors,[]);
+        await context.close();
+    }};
+}
+
+try{
+    await ready();
+    browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+    for(const viewport of [{width:800,height:1280},{width:390,height:844}]){
+        const test=await contextFor(viewport),page=test.page;
+        assert.match(await page.locator("#map-status").textContent(),/Verified OSM vector snapshot/);
+        assert.equal(await page.locator("#map").getAttribute("data-vector-count"),"24");
+        assert.equal(await page.locator("#map").getAttribute("data-point-count"),"12");
+        assert.equal(await page.locator("#tiles").count(),0);
+        assert.equal(await page.locator("#map .leaflet-marker-pane").locator("img").count(),0);
+        assert.ok((await page.locator("#map").boundingBox()).height>=340);
+        await page.locator("#place-search").fill("Fixture street 5");
+        await page.locator("#place-results button").first().click();
+        assert.match(await page.locator("#pin-status").textContent(),/Centred on Fixture street 5/);
+        assert.equal(await page.locator("#lat").inputValue(),"","Search must not automatically pin a street");
+        // Tap after search, then test manual coordinates and fit without losing the pin.
+        await page.locator("#map").click({position:{x:Math.floor((await page.locator("#map").boundingBox()).width*.52),y:120}});
+        assert.notEqual(await page.locator("#lat").inputValue(),"");
+        await page.locator("#lat").fill("19.141");await page.locator("#lon").fill("72.825");
+        await page.locator("#centre-pin").click();
+        assert.match(await page.locator("#pin-status").textContent(),/Inside approximate Ward 60/);
+        const lat=await page.locator("#lat").inputValue(),lon=await page.locator("#lon").inputValue();
+        await page.locator("#fit").click();
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
+        await page.locator("#retry-map").click();
+        await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&document.querySelector("#map").dataset.vectorCount==="24");
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await test.verify();
+    }
+    const missing=await contextFor({width:390,height:844},"no-boundary");
+    assert.match(await missing.page.locator("#map-status").textContent(),/outline unavailable/);
+    assert.equal(await missing.page.locator("#map").getAttribute("data-vector-count"),"24");
+    assert.equal(await missing.page.locator("#send").isDisabled(),true);
+    await missing.verify();
+    const outline=await contextFor({width:390,height:844},"no-vectors");
+    assert.match(await outline.page.locator("#map-status").textContent(),/street vectors unavailable/);
+    assert.equal(await outline.page.locator("#map").getAttribute("data-vector-count"),"0");
+    await outline.verify();
+    console.log("Report map: tagged OSM points suppressed, no raster/marker asset requests, tablet/mobile search, pin, retry and degraded-data behaviour verified.");
+}finally{await browser?.close();server.kill();}

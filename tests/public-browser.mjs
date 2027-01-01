@@ -70,7 +70,10 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
         }, { cacheName: GEOGRAPHY_CACHE, revision: SOURCE_REVISION });
         await setup.close();
     }
-    await context.route("https://tile.openstreetmap.org/**", route => route.abort());
+    const blockedRaster = [];
+    context.on("request",request=>{if(request.url().includes("tile.openstreetmap.org"))blockedRaster.push(request.url());});
+    await context.route("https://tile.openstreetmap.org/**", route => route.fulfill({status:403,body:"Blocked"}));
+    context.on("close",()=>assert.deepEqual(blockedRaster,[],"Public map must never request raster tiles"));
     // No external OSM vector requests from the UI test. Actual acquisition
     // and checksum validation were performed in the build step.
     await context.route("https://overpass.private.coffee/**", route => route.abort());

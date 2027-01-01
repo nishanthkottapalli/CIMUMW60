@@ -23,7 +23,6 @@ const state = {
     selection: null,
     selectedFeature: null,
     layers: defaultLayers(),
-    onlineTiles: false,
     snapshot: null,
     needsBoundary: false,
     loading: false,
@@ -153,9 +152,6 @@ function updateControls() {
     for (const id of ["map-zoom-in", "map-zoom-out", "map-fit", "map-north", "map-rotate-left", "map-rotate-right", "map-tilt"]) {
         $(id).disabled = !state.map;
     }
-    $("osm-tiles").hidden = state.mode === "3d";
-    $("osm-tiles").setAttribute("aria-pressed", String(state.onlineTiles));
-    $("osm-tiles").textContent = state.onlineTiles ? "Hide street basemap" : "Street basemap";
     $("load-vectors").hidden = state.loading || !!(state.world && !state.world.boundaryOnly && !state.needsBoundary);
     $("load-vectors").textContent = state.needsBoundary && state.world && !state.world.boundaryOnly ? "Retry ward outline" : "Retry map data";
     navigation.update();
@@ -170,7 +166,6 @@ async function renderMap(preserveView = false) {
 
     const options = {
         view,
-        onlineTiles: state.onlineTiles,
         onViewChange: navigation.update,
         onContextLost: () => {
             if (state.mode !== "3d") return;
@@ -212,7 +207,7 @@ function describeMap() {
         $("geo-label").textContent = "Ward outline available · 3D vectors not loaded";
         status("Vector data unavailable — retry");
     } else {
-        $("geo-label").textContent = "Ward outline unavailable · public basemap only";
+        $("geo-label").textContent = "Ward outline and vectors unavailable · retry map data";
         status("Map data unavailable — retry");
     }
 }
@@ -242,7 +237,6 @@ async function loadMap() {
         if (snapshot) {
             state.snapshot = snapshot;
             state.world = snapshotWorld(snapshot, state.boundary);
-            state.onlineTiles = false;
             state.needsBoundary = !state.world.ward;
             await renderMap(true);
             if (!state.boundary) state.map.fit();
@@ -273,14 +267,9 @@ async function loadMap() {
                     state.world = buildWorld(geography);
                 } catch {}
             }
-            state.onlineTiles = !offlineOnly && state.world.boundaryOnly;
             await renderMap(!!snapshot);
         } else {
             state.needsBoundary = true;
-            if (!state.world) {
-                state.onlineTiles = !offlineOnly;
-                state.map?.setOnlineTiles?.(state.onlineTiles);
-            }
         }
         // The 2D renderer is a temporary loading view, not the user's default.
         // Start the 3D engine once the real OSM vectors are validated.
@@ -499,12 +488,6 @@ function bind() {
     $("mode2d").onclick = () => changeMode("2d");
     $("mode3d").onclick = () => changeMode("3d");
     $("load-vectors").onclick = loadMap;
-    $("osm-tiles").onclick = () => {
-        if (state.mode !== "2d") return;
-        state.onlineTiles = !state.onlineTiles;
-        state.map?.setOnlineTiles(state.onlineTiles);
-        updateControls();
-    };
     $("restore-layers").onclick = () => {
         state.layers = defaultLayers();
         state.map?.setLayers(state.layers);

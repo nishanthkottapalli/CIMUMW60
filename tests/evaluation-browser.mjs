@@ -30,11 +30,14 @@ try{
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
     await context.route("https://nishanthkottapalli.github.io/**",route=>route.abort());
     await context.route("https://overpass.private.coffee/**",route=>route.abort());
-    await context.route("https://tile.openstreetmap.org/**",route=>route.abort());
+    let rasterRequests=0,markerRequests=0;
+    context.on("request",request=>{if(request.url().includes("tile.openstreetmap.org"))rasterRequests++;if(/marker-icon|marker-shadow/.test(request.url()))markerRequests++;});
+    await context.route("https://tile.openstreetmap.org/**",route=>route.fulfill({status:403,body:"Blocked"}));
     page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
     await page.goto(base+"report.html?category=R01");
     await page.waitForFunction(()=>document.querySelector("#send")?.disabled===false&&document.querySelector('[data-category="R01"]')?.getAttribute("aria-pressed")==="true");
-    await page.waitForFunction(()=>document.querySelector("#map-status")?.textContent.includes("outline"));
+    await page.waitForFunction(()=>document.querySelector("#map-status")?.textContent.includes("outline") && document.querySelector("#retry-map")?.disabled===false);
+    assert.equal(await page.locator("#map img.leaflet-marker-icon,#map img.leaflet-tile").count(),0);
     await page.locator("#note").fill("Generated browser condition, for test only");
     await page.locator("#lat").fill("19.141");
     await page.locator("#lon").fill("72.825");
@@ -76,6 +79,8 @@ try{
     await page.locator("[data-hotspot]").waitFor({state:"visible"});
     assert.equal(await page.locator("[data-hotspot]").count(),1);
     assert.deepEqual(errors,[]);
+    assert.equal(rasterRequests,0);
+    assert.equal(markerRequests,0);
     await context.close();
     console.log("Static mobile reporting export, consent, exact PNG and populated board/hotspot fixture verified.");
 }finally{

@@ -27,7 +27,6 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     const groups = new Map();
     const selectionGroup = L.layerGroup().addTo(map);
     const issueGroup = L.layerGroup().addTo(map);
-    let tileLayer = null;
 
     function getView() {
         const centre = map.getCenter();
@@ -69,22 +68,6 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     if (world?.vectors.tileDerived) {
         map.attributionControl.addAttribution("OpenFreeMap · © OpenMapTiles");
     }
-
-    function setOnlineTiles(enabled) {
-        if (disposed) return;
-        if (enabled && !tileLayer) {
-            tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-                maxNativeZoom: 19, maxZoom: 21,
-                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                referrerPolicy: "strict-origin-when-cross-origin"
-            }).addTo(map);
-        } else if (!enabled && tileLayer) {
-            map.removeLayer(tileLayer);
-            tileLayer = null;
-        }
-    }
-
-    setOnlineTiles(options.onlineTiles);
 
     function group(id) {
         if (!groups.has(id)) groups.set(id, L.layerGroup().addTo(map));
@@ -175,7 +158,6 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         label: "Leaflet 2D",
         getView,
         setView,
-        setOnlineTiles,
         setLayers,
         setSelection,
         fit,

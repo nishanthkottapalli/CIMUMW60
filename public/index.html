@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#ffffff">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://overpass.private.coffee https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://overpass.private.coffee https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'">
     <meta name="cimumw60-revision" content="local">
     <title>CIMUMW60 · Civic Intelligence Mumbai Ward 60</title>
     <meta name="description" content="Explore Mumbai's Ward 60 electoral boundary and mapped public infrastructure.">
@@ -89,7 +89,6 @@
                         <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
                         <button id="map-search-shortcut" class="quiet-button mobile-shortcut" type="button">Search</button>
                         <button id="map-layer-shortcut" class="quiet-button mobile-shortcut" type="button">Layers</button>
-                        <button id="osm-tiles" class="quiet-button" type="button">Street basemap</button>
                         <button id="load-vectors" class="quiet-button" type="button" hidden>Retry map data</button>
                     </div>
                     <div class="map-stage">
@@ -216,7 +215,7 @@
                 <section class="info-card">
                     <h2>Privacy by design</h2>
                     <p>The reporting form requires no account or contact details. The evaluation form creates a private package of the selected location, description and explicitly approved derivative. No automatic upload occurs. A separately configured Google intake can receive future production reports. Place search operates locally.</p>
-                    <p>Public geography is retrieved from named map sources. Enabling street tiles sends the visible map extent to OpenStreetMap. Local reporting uses downloaded vectors without live tiles.</p>
+                    <p>Public maps use verified OSM vectors and the approximate electoral outline. No live raster tile requests are made. GPS remains optional.</p>
                 </section>
                 <section class="info-card">
                     <h2>Boundary &amp; accuracy</h2>
@@ -241,7 +240,7 @@
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.5.3 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.5.4 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

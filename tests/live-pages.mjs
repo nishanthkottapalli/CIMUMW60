@@ -35,6 +35,8 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const errors = [];
+    let rasterRequests = 0, markerRequests = 0;
+    context.on("request",request=>{if(request.url().includes("tile.openstreetmap.org"))rasterRequests++;if(/marker-icon|marker-shadow/.test(request.url()))markerRequests++;});
     page.on("pageerror", error => errors.push(error.message));
     const response = await page.goto(url + "?revision=" + expected, { waitUntil: "domcontentloaded" });
     assert.ok(response.ok());
@@ -67,9 +69,26 @@ try {
     assert.ok(publication.ok());
     const snapshot = await publication.json();
     assert.equal(snapshot.schema,"cimumw60.evaluation-publication.v1");
-    assert.equal((await context.request.get(url+"report.html")).status(),200);
+    await page.setViewportSize({width:800,height:1280});
+    const reportResponse=await page.goto(url+"report.html?category=R01&revision="+expected,{waitUntil:"domcontentloaded"});
+    assert.ok(reportResponse.ok());
+    assert.equal(await page.locator('meta[name="cimumw60-revision"]').getAttribute("content"),expected);
+    await page.waitForFunction(()=>Number(document.querySelector("#map")?.dataset.vectorCount)>20 &&
+        document.querySelector("#retry-map")?.disabled===false,{}, {timeout:90000});
+    assert.match(await page.locator("#map-status").textContent(),/Verified OSM/);
+    assert.equal(await page.locator("#map img.leaflet-marker-icon,#map img.leaflet-tile").count(),0);
+    assert.equal(await page.locator("#tiles").count(),0);
+    assert.equal(rasterRequests,0);
+    assert.equal(markerRequests,0);
+    // Real OSM vector rendering must be usable even when the boundary
+    // publisher is unavailable. Only test ward membership if it loaded.
+    if((await page.locator("#map-status").textContent()).includes("October 2025 ward outline")){
+        await page.locator("#map").click({position:{x:150,y:160}});
+        assert.notEqual(await page.locator("#lat").inputValue(),"");
+        await page.locator("#fit").click();
+    }
     assert.deepEqual(errors, []);
-    console.log("Live Pages revision, real geometry, 3D zoom and empty civic publication verified.");
+    console.log("Live Pages revision, real 3D geometry, vector-only reporting map and publication verified; zero raster/marker asset requests.");
     await context.close();
 } finally {
     await browser?.close();
