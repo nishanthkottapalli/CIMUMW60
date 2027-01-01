@@ -2,8 +2,8 @@
  * Public geography is not civic evidence. Requests use a fixed published ward
  * extent only, never an observation, GPS fix, report, or image.
  *
- * The boundary is fetched from its publisher instead of republished here:
- * its README identifies no explicit reuse licence. It is approximate.
+ * The approximate boundary defaults to its pinned publisher/mirror. A local
+ * copy is optional only with documented source redistribution permission.
  */
 import { extractWard, bounds, points, buffered, query, world, worldFromExtent } from "./geography.mjs";
 import { requireThat } from "./validation.mjs";

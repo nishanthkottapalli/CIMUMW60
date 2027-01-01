@@ -54,10 +54,12 @@ jobs:
       - name: Build public site with configured intake endpoint
         env:
           CIMUMW60_GOOGLE_WEBAPP_URL: ${{ vars.CIMUMW60_GOOGLE_WEBAPP_URL }}
+          CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED: ${{ vars.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED }}
         run: npm run build:pages
       - name: Verify public build and required geography
         env:
           REQUIRE_PUBLIC_GEOGRAPHY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && '1' || '0' }}
+          CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED: ${{ vars.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED }}
         run: node scripts/verify-pages.mjs
       - run: node tests/public-browser.mjs
       - run: node tests/google-browser.mjs
