@@ -40,6 +40,15 @@ function facade(kind,x,y,n){
     if(kind==="plain"||kind==="metal-wall")return {rgb:grey(value),height:bump};
     // Recessed representative glazing, frames, lintels and projecting
     // slab bands are material detail only, not actual apartment geometry.
+    if(kind==="retail-front"){
+        // A generic shop bay, no brand, sign text or asserted entrance.
+        if(by>.78&&by<.94)return {rgb:grey(.66+.08*n),height:.70};
+        if(by>.08&&by<.75&&bx>.10&&bx<.90){
+            if(Math.abs(bx-.5)<.018||bx<.14||bx>.86)return {rgb:grey(.58),height:.72};
+            return {rgb:[.17+.08*n,.24+.08*n,.28+.08*n],height:.25};
+        }
+        return {rgb:grey(.82+.08*n),height:.65};
+    }
     const glass=kind==="glass";
     const wx=glass?.09:.17,ex=glass?.91:.82,wy=glass?.09:.29,ey=glass?.92:.82;
     const inWindow=bx>wx&&bx<ex&&by>wy&&by<ey;
@@ -58,9 +67,10 @@ function horizontal(kind,x,y,n){
     let v=.9,h=.55;
     switch(kind){
         case "asphalt":v=.77+.19*n-.08*coarse;h=.50+.17*n;break;
+        case "neutral-surface":v=.91+.06*n-.035*coarse;h=.55+.04*n;break;
         case "road-concrete":{
-            const joint=Math.min(frac(x*2),1-frac(x*2),frac(y*2),1-frac(y*2))<.013;
-            v=joint?.58:.87+.10*n-.06*coarse;h=joint?.31:.58+.12*n;break;
+            // Do not invent slab joints or concrete plate orientations.
+            v=.88+.09*n-.08*coarse;h=.58+.10*n;break;
         }
         case "pavers":{
             const e=tileEdge(x,y,12,16);v=e<.045?.57:.80+.15*noise(x,y,16,31)+.06*n;h=e<.045?.28:.70;break;
@@ -88,8 +98,8 @@ function horizontal(kind,x,y,n){
     }
     return {rgb:grey(v),height:h};
 }
-const FACADE=new Set(["render","brick","stone","glass","wood","metal-wall","plain"]);
-const HORIZONTAL=new Set(["roof-tile","roof-metal","roof-membrane","roof-concrete","asphalt","road-concrete","pavers","gravel","canopy","mangrove-canopy"]);
+const FACADE=new Set(["render","brick","stone","glass","wood","metal-wall","plain","retail-front"]);
+const HORIZONTAL=new Set(["roof-tile","roof-metal","roof-membrane","roof-concrete","asphalt","road-concrete","neutral-surface","pavers","gravel","canopy","mangrove-canopy"]);
 export const TEXTURE_KINDS=Object.freeze([...FACADE,...HORIZONTAL]);
 export function textureScale(kind){
     if(FACADE.has(kind))return {repeat:[1/12,1/4],bump:kind==="glass"?.025:.055,roughness:kind==="glass"?.32:.84};

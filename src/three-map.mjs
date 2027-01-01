@@ -4,6 +4,7 @@
  */
 import { points } from "./geography.mjs";
 import {makeBatches} from "./geometry/batcher.mjs";
+import {buildExposureCatalogue} from "./geometry/building-exposure.mjs";
 import {makeElevationSampler} from "./geometry/elevation.mjs";
 import {groundTiles} from "./geometry/terrain.mjs";
 import {createMaterials} from "./materials/library.mjs";
@@ -88,13 +89,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     if(!boolean?.difference||!boolean?.union){await import("../vendor/polygon-clipping/polygon-clipping.umd.min.js");}
     const clipping=globalThis.polygonClipping;
     const insideCover=composeLandCover(interiorRows,projection,clipping),outsideCover=composeLandCover(contextRows,projection,clipping);
-    const features=makeBatches(T,{...world,vectors:{features:insideCover.features}},key=>materials.get(key),groupFor,false,terrain);
+    const buildingExposure=buildExposureCatalogue([...insideCover.features,...outsideCover.features],projection.toWorld,terrain,clipping);
+    const renderWorld={...world,buildingExposure};
+    const features=makeBatches(T,{...renderWorld,vectors:{features:insideCover.features}},key=>materials.get(key),groupFor,false,terrain);
     const contextObjects=[];
     // Retain continuous exterior surfaces and roads. Stream only buildings
     // and individual trees, leaving the entire ward and geographic data resident.
     const streamedRows=outsideCover.features.filter(streamable);
     const residentRows=outsideCover.features.filter(f=>!streamable(f));
-    if(residentRows.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:residentRows}},
+    if(residentRows.length)contextObjects.push(...makeBatches(T,{...renderWorld,vectors:{features:residentRows}},
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
     element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
     element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
@@ -104,7 +107,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     element.dataset.coverRemoved=String(insideCover.stats.removed+outsideCover.stats.removed);
     element.dataset.coverSkipped=String(insideCover.stats.skipped+outsideCover.stats.skipped);
     const quality=createSceneQuality(T,renderer,sun,[...features,...contextObjects],floors,materials,options.sceneQuality);
-    const stream=createMeshStream(T,world,streamedRows,terrain,materials,groupFor("context"),quality);
+    const stream=createMeshStream(T,renderWorld,streamedRows,terrain,materials,groupFor("context"),quality);
     const diagnostics=createDiagnostics(element,renderer);
     const heightRange=sceneHeightRange([...floors,...features,...contextObjects]);
     heightRange.minY=Math.min(heightRange.minY,stream.minY);
@@ -209,6 +212,9 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         const submitStart=performance.now();
         renderer.render(scene, camera);
         diagnostics.record(submitStart,settings);
+        element.dataset.wallClips=String(buildingExposure.stats.wallClips);
+        element.dataset.capClips=String(buildingExposure.stats.capClips);
+        element.dataset.exposureWarnings=String(buildingExposure.stats.warnings);
         element.dataset.materialTextures=String(materials.textureCount);
         labels.update(point=>{const [x,z]=projection.toWorld(point),p=new T.Vector3(x,terrain.sample(x,z)+1,z).project(camera);return [(p.x+1)*size.width/2,(1-p.y)*size.height/2];},span/size.height,layers);
         if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");

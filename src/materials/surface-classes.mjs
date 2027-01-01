@@ -16,9 +16,9 @@ export function buildingSurfaceClasses(tags={},base="building-wall"){
 }
 export function roadSurfaceClass(tags={},foot=false,unpaved=false,construction=false){
     const mapped=own(ROAD,String(tags.surface||"").toLowerCase());
-    return {kind:mapped||(unpaved||construction?"gravel":foot?"pavers":"asphalt"),
+    return {kind:mapped||(unpaved?"gravel":construction||foot?"neutral-surface":"asphalt"),
         evidence:mapped?"mapped surface class":"representative surface class"};
 }
 export const materialKey=(base,texture)=>texture?base+"~"+texture:base;
 export function splitMaterial(key){const [base,texture=null]=key.split("~");return {base,texture};}
-export const ROAD_TEXTURE_PRIORITY=Object.freeze({gravel:0,asphalt:1,"road-concrete":2,pavers:3});
+export const ROAD_TEXTURE_PRIORITY=Object.freeze({gravel:0,"neutral-surface":1,asphalt:2,"road-concrete":3,pavers:4});

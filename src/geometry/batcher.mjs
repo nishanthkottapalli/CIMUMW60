@@ -43,13 +43,14 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         // Underground segments are not surface ribbons; the 2D view retains dashed routes.
         if(road?.underground)continue;
         const material=feature.properties.displayCover||(["landuse","water"].includes(layer)?coverMaterial(feature):layer);
-        for (const polygon of parts(geometry)) {
+        for (const [polygonIndex,polygon] of parts(geometry).entries()) {
             if(layer==="building"){
-                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id);
+                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id,world.buildingExposure?.get(feature,polygonIndex));
                 const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource,textures:model.appearance.textures}}};
                 for(const item of model.items)add(item.geometry,layer,rendered,materialKey(item.material,item.texture));
             }else {
-                const surface=road?materialKey(roadMaterial("road-area",road.bridge),road.surface.kind):materialKey(material,material==="mangrove"?"mangrove-canopy":material==="vegetation"?"canopy":null);
+                const roadArea=road?.foot?"footpath-area":road?.surface.evidence==="mapped surface class"?"road-area":"road-area-estimated";
+                const surface=road?materialKey(roadMaterial(roadArea,road.bridge),road.surface.kind):materialKey(material,material==="mangrove"?"mangrove-canopy":material==="vegetation"?"canopy":null);
                 const style=depthStyle(surface);
                 add(surfaceGeometry(T,polygon,project,terrain,style.order===30?.06:style.offset),layer,feature,surface);
             }
@@ -74,7 +75,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             // Tagged OSM junctions and footprint nodes are not buildings/roads.
             if(["road","footpath","building"].includes(layer))continue;
             if(layer==="tree")continue; // added by the shared instanced tree catalogue
-            else if(tags.kind!=="road_label"){
+            else if(layer!=="poi"&&tags.kind!=="road_label"){
                 const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
                 mesh.translate(x,terrain.sample(x,z)+1.2,z);add(mesh,layer,feature,material);
             }

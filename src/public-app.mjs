@@ -452,36 +452,35 @@ function locateCase(row){
 }
 
 function renderData() {
-    const features = state.world?.vectors.features || [];
-    const reviewed=state.world?.geographicRelease;
-    $("reviewed-geography").textContent=reviewed?"Reviewed assets · "+reviewed.assets.length+" · "+reviewed.retirements.length+" verified retirements · revision "+reviewed.revision:"No independently reviewed geographic release loaded.";
-    $("geo-stats").replaceChildren();
-    if (!features.length) {
-        $("source-status").textContent = "Road and building geometry is not loaded.";
-        $("source-date").textContent = "No vector snapshot available.";
-        return;
+    const w=state.world,features=w?.vectors.features||[],reviewed=w?.geographicRelease;
+    const count=(layer,kind)=>features.filter(f=>f.properties.layer===layer&&(!kind||kind(f.geometry.type))).length;
+    const number=n=>n.toLocaleString("en-IN");
+    const date=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}):"Not available";
+    $("geo-stats").replaceChildren();$("geo-technical").replaceChildren();
+    $("reviewed-geography").textContent=reviewed?"Reviewed map updates are included ("+number(reviewed.assets.length)+" approved records).":"No separately reviewed map corrections are included yet.";
+    const usable=!!features.length&&!!w?.wardClipped&&!w.boundaryOnly;
+    $("source-status").textContent=usable?"The map shows roads, buildings and public places recorded in OpenStreetMap.":features.length?"Map data is available, but the Ward 60 outline is not confirmed.":"Map details are not available right now.";
+    $("source-date").textContent=features.length?"Map data dated "+date(w.vectors.timestamp)+(state.snapshot?.manifest.reused?" · earlier saved copy":"")+".":"No map data date available.";
+    const polygons=type=>["Polygon","MultiPolygon"].includes(type);
+    const roads=type=>["LineString","MultiLineString","Polygon","MultiPolygon"].includes(type);
+    for(const [label,n] of [["Mapped road sections",count("road",roads)],["Mapped building records",count("building",polygons)],["Individually mapped trees",count("tree",t=>t==="Point")]]){
+        const stat=node("div",undefined,"geo-stat");stat.append(node("strong",usable?number(n):"—"),node("span",label));$("geo-stats").append(stat);
     }
-    $("source-status").textContent = state.world.vectors.tileDerived
-        ? "OpenStreetMap-derived display geometry via OpenFreeMap"
-        : "OpenStreetMap road, building and public-space vectors";
-    for (const [label, count] of [
-        ["Road vectors", features.filter(item => item.properties.layer === "road").length],
-        ["Building features", features.filter(item => item.properties.layer === "building").length],
-        ["Mapped tree points", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type==="Point").length],
-        ["Mapped tree rows", features.filter(item=>item.properties.layer==="tree"&&item.geometry.type!=="Point").length],
-        ["Context features", state.world?.contextFeatures?.length||0],
-        ["Context buildings",state.world?.contextFeatures?.filter(f=>f.properties.layer==="building").length||0],
-        ["Mapped building parts",state.world?.architecture?.stats.parts||0],
-        ["3D building envelopes",state.world?.architecture?.stats.rendered||0]
-    ]) {
-        const stat = node("div", undefined, "geo-stat");
-        stat.append(node("strong", count.toLocaleString("en-IN")), node("span", label));
-        $("geo-stats").append(stat);
-    }
-    $("source-date").textContent = (state.world?.ward ? "Electoral vintage: " + VINTAGE : "Electoral outline unavailable") +
-        (state.world.vectors.timestamp ? " · OSM data: " + state.world.vectors.timestamp : " · OSM timestamp unavailable")+
-        (state.snapshot?.manifest.reused?" · reused snapshot":"")+". Mapped trees are not a complete inventory."+
-        (state.world.contextExtended?" Regional context: "+state.world.regionalContext.source+" · "+state.world.regionalContext.preparedAt+(state.world.regionalContext.reused?" · reused":""):" Regional context unavailable; local data only.");
+    const region=w?.regionalContext,assets=w?.sceneAssets;
+    const rows=[
+        ["Electoral outline",w?.ward?"3 October 2025 · approximate":"Unavailable"],
+        ["Local map data",date(w?.vectors.timestamp)],
+        ["Regional context",w?.contextExtended?"OpenFreeMap · prepared "+date(region?.preparedAt):"Local extract only"],
+        ["Regional transport",w?.contextExtended?(region?.transport==="shards"?"Verified spatial files":"Complete snapshot"):"Not available"],
+        ["Context map records",usable?number(w.contextFeatures?.length||0):"—"],
+        ["Mapped building parts (local extract)",w?.architecture?number(w.architecture.stats.parts):"—"],
+        ["3D building envelopes (ward and context)",w?.architecture?number(w.architecture.stats.rendered):"—"],
+        ["Geographic review",reviewed?"Revision "+reviewed.revision+" · "+number(reviewed.retirements.length)+" retired records":"No reviewed release loaded"],
+        ["Elevation",assets?.terrain?"Reviewed ground elevation":"Flat reference ground"],
+        ["Satellite imagery",assets?.imagery?"Reviewed · "+date(assets.imagery.source.acquired):"Not published"],
+        ["Building and road materials","Representative textures; not site photographs"]
+    ];
+    for(const [label,value] of rows){$("geo-technical").append(node("dt",label),node("dd",value));}
 }
 
 function bind() {

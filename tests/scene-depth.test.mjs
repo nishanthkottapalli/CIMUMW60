@@ -78,3 +78,11 @@ test("numerical slivers and collinear backtracking spikes do not invalidate surf
     for(let i=1;i<h.length;i++)assert.notDeepEqual(h[i],h[i-1]);
     assert.deepEqual(h[0],h.at(-1));
 });
+
+test("mapped road area surfaces outrank estimated centreline ribbons, not bridges",()=>{
+    assert.ok(depthStyle("road-area~road-concrete").offset>depthStyle("road-major~asphalt").offset);
+    assert.ok(depthStyle("road-area-estimated~asphalt").offset<depthStyle("road-local~asphalt").offset);
+    assert.ok(depthStyle("footpath-area~pavers").offset<depthStyle("road-local~asphalt").offset);
+    assert.ok(depthStyle("bridge-road-edge").offset>depthStyle("road-area~pavers").offset);
+    assert.notEqual(depthStyle("road-local~gravel").offset,depthStyle("road-local~neutral-surface").offset);
+});

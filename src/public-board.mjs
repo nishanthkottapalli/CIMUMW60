@@ -44,7 +44,7 @@ export function createPublicBoard(onHotspots,onLocate=()=>{}) {
         $("board-note").textContent=snapshot.state==="published"?
             "Updated · "+new Date(snapshot.updated_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST":
             "No approved real evaluation cases have been published.";
-        $("publication-data-state").textContent=snapshot.state==="published"?"Published evaluation snapshot":"Not published";
+        $("publication-data-state").textContent=snapshot.state==="published"?"Reviewed reports available":"No reports published yet";
         const status=$("board-filter").value,category=$("board-category").value,office=$("board-office").value;
         const query=$("board-search").value.trim().toLowerCase();
         const shown=rows.filter(row=>(!status||(status==="open"?openCase(row):row.status===status))&&
@@ -76,6 +76,7 @@ export function createPublicBoard(onHotspots,onLocate=()=>{}) {
             onHotspots(snapshot.hotspots,snapshot.state);
         }catch {
             snapshot=null;
+            $("publication-data-state").textContent="Publication temporarily unavailable";
             $("board-heading").textContent="Publication unavailable";
             $("board-note").textContent="The reviewed snapshot could not be loaded. No counts are assumed.";
             $("publication-cases").hidden=true;

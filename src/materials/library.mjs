@@ -11,7 +11,7 @@ export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,repl
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
     vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-conifer":"#3f6842","tree-palm":"#618d46","tree-trunk":"#826a49",ground:"#bdc4b0",
     "road-major":"#85898b","road-local":"#777d7e","road-edge":"#a3a7a0","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#85898b"};
-const ROAD_COLOURS={asphalt:"#797e80","road-concrete":"#b3b2a9",pavers:"#ac9f8d",gravel:"#b0a18b"};
+const ROAD_COLOURS={"neutral-surface":"#a5a59c",asphalt:"#797e80","road-concrete":"#b3b2a9",pavers:"#ac9f8d",gravel:"#b0a18b"};
 const vertexCommon=`
 varying vec3 vUrbanPosition;
 varying vec3 vUrbanNormal;
@@ -116,14 +116,16 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
         const architecture=base.startsWith("building-");
         const botanical=["tree-bark","tree-foliage"].includes(base),green=["vegetation","mangrove"].includes(base);
         const keyColour=base.startsWith("bridge-")?base.slice(7):base;
-        const road=keyColour.startsWith("road-")||keyColour==="footpath";
+        const road=keyColour.startsWith("road-")||keyColour.startsWith("footpath");
         const depth=depthStyle(layer),maps=textures.get(texture);
         const material=new T.MeshStandardMaterial({color:architecture||botanical?"#ffffff":(road?ROAD_COLOURS[texture]:null)||PALETTE[keyColour]||COLOURS[keyColour]||"#aeb8b7",
             vertexColors:architecture||botanical,side:T.DoubleSide,
             roughness:maps?.roughness??(base==="water"?.38:base==="building-glass"?.32:.86),metalness:0,
             ...(maps?{map:maps.map,bumpMap:maps.bumpMap,bumpScale:0}:{}),
             polygonOffset:depth.polygonOffset,polygonOffsetFactor:depth.polygonOffset?-1:0,polygonOffsetUnits:depth.units});
-        if(maps){bumpSettings.set(material,{scale:maps.bump,green});updateBumps();}
+        // Road surfaces are colour-only. Derivative bump across triangulation
+        // can create false diagonal lines. Restrict facade relief to a small scale.
+        if(maps){bumpSettings.set(material,{scale:road?0:architecture?Math.min(.009,maps.bump):maps.bump,green});updateBumps();}
         const uniforms={
             uWardMask:{value:mask},uSatellite:{value:satellite?.texture||mask},
             uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},
@@ -141,7 +143,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
                 .replace("#include <map_fragment>",textureFragment)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v6";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v7";
         materials.set(key,material);return material;
     }
     return {get,get textureCount(){return textures.count;},setDetail(settings){textureWeight.value=settings.textures===false?0:1;detailBump=!!settings.facades;contact.value=settings.contact?1:0;updateBumps();},setMode(name){if(Object.hasOwn(SCENE_MODES,name)){mode.value=SCENE_MODES[name];updateBumps();}},

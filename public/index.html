@@ -162,40 +162,58 @@
         <section id="page-data" class="page content-page" hidden>
             <div class="page-heading">
                 <div>
-                    <div class="eyebrow">Civic intelligence / Transparency</div>
-                    <h1>Data &amp; privacy</h1><button class="text-button" data-page="map" type="button">Back to Ward 60</button>
-                    <p>Know where the map comes from and how civic evidence is handled.</p>
+                    <h1>Data &amp; privacy</h1>
+                    <button class="text-button" data-page="map" type="button">Back to Ward 60</button>
+                    <p>How this map is made, what we collect and what you can see.</p>
                 </div>
             </div>
-            <div class="data-grid">
+            <div class="data-grid privacy-grid">
                 <section class="info-card">
-                    <h2>Mapped geography</h2>
-                    <p class="muted" id="source-status">Map data is being prepared.</p>
+                    <h2>About the map</h2>
+                    <p id="source-status" role="status">Loading map information…</p>
                     <div class="geo-stats" id="geo-stats"></div>
-                    <p class="muted" id="source-date">No geographic snapshot loaded.</p>
-                    <p id="reviewed-geography">No independently reviewed geographic release loaded.</p>
-                    <p>Bright geometry is within the approximate Ward 60 boundary. Muted buildings, roads, water and vegetation outside are orientation context only, using up to a 2 km margin. The map is not a complete Mumbai-wide survey. Mapped trees are not a census.</p>
-                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap · ODbL licence</a>
-                    <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 electoral boundary source</a>
+                    <p class="muted" id="source-date"></p>
+                    <p>The cyan wall marks the approximate electoral Ward 60 boundary from 3 October 2025. The surrounding area helps you find your way. Roads, buildings and trees may be missing. Building heights and surface textures may be estimates.</p>
+                    <p id="reviewed-geography"></p>
                 </section>
                 <section class="info-card">
-                    <h2>Published civic information</h2>
-                    <p class="large-value" id="publication-data-state">Not published</p>
-                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published. Map hotspots are generalised 80-metre cells with at least three distinct open cases. Filters never disaggregate these cells.</p>
-                    <p>For supervised evaluation, download the report package and transfer it privately to an authorised coordinator. The private local application is reserved for the internal team.</p>
+                    <h2>What appears on the live board</h2>
+                    <p class="large-value" id="publication-data-state">Publication status unknown</p>
+                    <p>Only reports checked by the team and cleared for public display appear here. Your original report package and identifying evidence stay private.</p>
+                    <p>Map hotspots combine at least three distinct open cases in an 80 m × 80 m grid cell. They do not show the exact location of an individual report. The board filters do not reveal smaller groups.</p>
+                    <p>No published reports does not mean there are no problems.</p>
                 </section>
                 <section class="info-card">
-                    <h2>Privacy by design</h2>
-                    <p>The reporting form requires no account or contact details. The evaluation form creates a private package of the selected location, description and explicitly approved derivative. No automatic upload occurs. A separately configured Google intake can receive future production reports. Place search operates locally.</p>
-                    <p>Public maps use verified OSM vectors and the approximate electoral outline. No live raster tile requests are made. GPS remains optional.</p>
+                    <h2>When you report a problem</h2>
+                    <p>No account, name, phone number or email is required. Choose the issue location and provide only the evidence needed to explain the problem. GPS is optional.</p>
+                    <p>The current evaluation form prepares a file for you to download and share privately with an authorised coordinator. It does not automatically upload the file or send it to an authority.</p>
+                    <p>Do not include faces, number plates or personal details. Only share material you are allowed to share. Network services may process connection metadata. This is not an emergency service.</p>
+                    <a href="./report.html">Open reporting form</a>
                 </section>
                 <section class="info-card">
-                    <h2>Boundary &amp; accuracy</h2>
-                    <p>The 3 October 2025 electoral polygon is a community-digitised approximation, not a surveyed legal boundary. Map data may be incomplete. Building heights are mapped values or estimates.</p>
-                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey. Boundary activation requires official reconciliation, source rights and coordinated validator updates.</p>
-                    <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Application source &amp; documentation</a>
+                    <h2>How the team handles reports</h2>
+                    <p>The internal team checks the location, evidence and category, removes identifying information and reviews what can safely be published. A report is not proof that an offence occurred or that a problem has been fixed.</p>
+                    <p>Evaluation records may be stored in the encrypted private repository with your agreement. Git history and existing copies may persist. Only approved, minimised results are released to the public.</p>
+                    <p>For questions about a submitted package, use your private reference with the authorised coordinator.</p>
                 </section>
             </div>
+            <details class="info-card privacy-details">
+                <summary>Map sources &amp; technical details</summary>
+                <p>For administrators, reviewers and operators. These counts describe mapped records, not a complete census of physical objects.</p>
+                <dl id="geo-technical" class="technical-list"></dl>
+                <p>The map uses OpenStreetMap data and OpenFreeMap / OpenMapTiles for surrounding context. The boundary is a community-digitised electoral outline, not a surveyed legal boundary. Source imagery and geographic corrections require separate review before publication.</p>
+                <div class="source-links">
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap licence (ODbL)</a>
+                    <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>
+                    <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">Electoral boundary source</a>
+                    <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Public application and documentation</a>
+                </div>
+            </details>
+            <details class="info-card privacy-details">
+                <summary>Internal operating procedures</summary>
+                <p>Access the private operator documentation from the authorised workspace. Review source rights, geographic accuracy and evidence before accepting a change. Separate synthetic tests from field records. Two independent reviews are required for geographic and scene releases; no public export of raw private evidence.</p>
+                <a href="https://github.com/nishanthkottapalli/CIMUMW60-MLOps" target="_blank" rel="noopener noreferrer">Private operations repository (authorised access)</a>
+            </details>
         </section>
     </main>
     <dialog id="reporting-guide" aria-labelledby="reporting-title">
