@@ -6,6 +6,8 @@ test("mapped taxonomy selects a representative model without new tree locations"
     assert.equal(treeFamily({species:"Cocos nucifera"}),"palm");
     assert.equal(treeFamily({leaf_type:"needleleaved"}),"conifer");
     assert.equal(treeFamily({}),"broadleaf");
+    assert.equal(treeFamily({species:"Washingtonia filifera"}),"fan-palm");
+    assert.equal(treeFamily({genus:"Lagerstroemia"}),"flowering");
     assert.equal(treeParts({height:"10",diameter_crown:"6"}).dimensions.height,10);
     const features=[
         {id:"node/1",properties:{layer:"tree",tags:{genus:"Cocos"}},geometry:{type:"Point",coordinates:[20,30]}},
@@ -15,7 +17,7 @@ test("mapped taxonomy selects a representative model without new tree locations"
     const group=new T.Group(),material=new T.MeshBasicMaterial();
     const meshes=treeInstances(T,features,p=>p,{sample:()=>2},()=>material,()=>group,false);
     assert.ok(meshes.every(m=>m.isInstancedMesh));
-    assert.equal(meshes.reduce((n,m)=>n+m.count,0),6);
+    assert.equal(meshes.reduce((n,m)=>n+m.count,0),4);
     const ids=new Set(meshes.flatMap(m=>m.userData.instances.map(f=>f.id)));
     assert.deepEqual([...ids].sort(),["node/1","node/2"]);
     const context=treeInstances(T,features,p=>p,{sample:()=>0},()=>material,()=>group,true);

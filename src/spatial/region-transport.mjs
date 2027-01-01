@@ -16,7 +16,7 @@ async function network(url,limit,fetcher){
     try{return await boundedText(await fetcher(url,{cache:"no-cache",credentials:"same-origin",signal:controller.signal}),limit);}
     finally{clearTimeout(timeout);}
 }
-export async function loadRegionTransport({offlineOnly=false,fetcher=fetch,cacheStorage=globalThis.caches,directory=DIRECTORY}={}){
+export async function loadRegionTransport({offlineOnly=false,fetcher=fetch,cacheStorage=globalThis.caches,directory=DIRECTORY,validate=async()=>true}={}){
     let cache=null;try{cache=await cacheStorage?.open(CACHE);}catch{}
     const manifestURL=new URL("manifest.json",directory);
     const getCached=async(url,limit)=>boundedText(await cache?.match(url),limit);
@@ -39,6 +39,8 @@ export async function loadRegionTransport({offlineOnly=false,fetcher=fetch,cache
         catch{if(offlineOnly)throw Error("Offline shard missing");data=await network(url,MAX_TILE_BYTES,fetcher);await decodeRegionShard(tile,data);}
         staged.set(url.href,data);return data;
     });
+    // Full geographic validation is supplied by the regional loader before committing.
+    await validate(result);
     if(cache){
         try{
             for(const [url,data] of staged)await cache.put(url,new Response(data));

@@ -374,3 +374,5 @@ button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visibl
 .privacy-access{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-height:44px}.privacy-access svg{flex:none}
 @media(max-width:900px){.privacy-access span{display:none}.privacy-access{min-width:44px;justify-content:center}}
 @media(max-width:380px){.workspace-actions{gap:0}.privacy-access{min-width:36px}}
+
+.view-statistics .tree-type-summary{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:none;padding:3px 0}.tree-type-summary .tree-type-count{padding:4px 7px;border-radius:6px;background:var(--accent-soft);color:#35483d;font-weight:600}

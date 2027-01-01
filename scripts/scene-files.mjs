@@ -27,6 +27,8 @@ export const SCENE_MODULES=[
     "src/materials/building-palette.mjs",
     "src/geometry/terrain.mjs",
     "src/geometry/vegetation.mjs",
+    "src/geometry/botanical-mesh.mjs",
+    "src/geometry/tree-taxonomy.mjs",
     "src/geometry/batcher.mjs",
     "src/materials/ward-mask.mjs",
     "src/materials/library.mjs"

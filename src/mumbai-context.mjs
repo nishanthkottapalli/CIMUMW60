@@ -52,7 +52,7 @@ async function fetchBounded(fetcher,url){
 export async function loadMumbaiContext({offlineOnly=false}={}){
     let cache=null;try{cache=await caches.open(CACHE);}catch{}
     try{
-        const raw=await loadRegionTransport({offlineOnly});
+        const raw=await loadRegionTransport({offlineOnly,validate:validateRegionalSnapshot});
         if(raw){const region=await validateRegionalSnapshot(raw);if(region)return {...region,reused:offlineOnly||region.reused,transport:"shards"};}
     }catch(error){console.warn("Regional shard transport:",error.message);}
     if(!offlineOnly){

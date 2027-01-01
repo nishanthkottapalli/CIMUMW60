@@ -6,6 +6,7 @@ import {parts,lines,bounds,points,membership} from "../geography.mjs";
 import {clipWardWorld} from "../ward-display.mjs";
 import {isVegetation} from "../map-style.mjs";
 import {spatialIndex} from "./spatial-index.mjs";
+import {TREE_GROUPS,treeClassification} from "../geometry/tree-taxonomy.mjs";
 
 function ringArea(ring,project){
     // Project before subtracting a local origin for numeric stability.
@@ -60,9 +61,12 @@ export function createViewStatistics(world,boolean){
         const cells=publicationState==="published"?hotspots.filter(s=>
             Number.isInteger(s.count)&&s.count>=3&&Array.isArray(s.location)&&
             admitted(s.location,world.ward.geometry)&&admitted(s.location,footprint)):null;
-        return {areaM2:area,wardPercent:wardArea?Math.min(100,area/wardArea*100):null,
+        const trees=rows.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point");
+        const treeGroups=Object.fromEntries(TREE_GROUPS.map(group=>[group,0]));
+        for(const tree of trees)treeGroups[treeClassification(tree.properties.tags||{})]++;
+        return {treeGroups,areaM2:area,wardPercent:wardArea?Math.min(100,area/wardArea*100):null,
             buildingFeatures:rows.filter(f=>f.properties.layer==="building"&&parts(f.geometry).length).length,
-            mappedTrees:rows.filter(f=>f.properties.layer==="tree"&&f.geometry.type==="Point").length,
+            mappedTrees:trees.length,
             roadFeatures:roads.length,roadMetres:roads.reduce((n,f)=>n+lineLength(f.geometry,project),0),
             vegetationM2:vegetationKnown?Math.min(area,vegetationArea):null,
             vegetationPercent:vegetationKnown&&area>0?Math.min(100,vegetationArea/area*100):null,
