@@ -24,3 +24,20 @@ test("fit adapts to a portrait viewport and scale has consistent units", () => {
     assert.equal(scaleBar(20).label, "1 km");
     assert.equal(scaleBar(0), null);
 });
+
+import {mapPreset,fitWardCamera} from "../src/map-camera.mjs";
+test("screenshot presets frame the actual ward on landscape and portrait screens",()=>{
+    const vertices=[[-650,-1400],[400,-1100],[650,1200],[-200,1450],[-450,300]];
+    assert.deepEqual(mapPreset(),{bearing:36,elevation:40});
+    assert.deepEqual(mapPreset(true),{bearing:68,elevation:40});
+    for(const preset of [mapPreset(),mapPreset(true)])for(const [w,h] of [[900,748],[390,500],[1100,650]]){
+        const f=fitWardCamera(vertices,w,h,preset);
+        const t=preset.bearing*Math.PI/180,a=preset.elevation*Math.PI/180;
+        for(const [x,z] of vertices){
+            const dx=x-f.target[0],dz=z-f.target[1];
+            const u=dx*Math.cos(t)-dz*Math.sin(t),v=-(dx*Math.sin(t)+dz*Math.cos(t))*Math.sin(a);
+            assert.ok(Math.abs(u)<=f.span*w/h/2);
+            assert.ok(Math.abs(v)<=f.span/2);
+        }
+    }
+});

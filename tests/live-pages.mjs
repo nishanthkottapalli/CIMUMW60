@@ -48,6 +48,8 @@ try {
     const geography = await page.locator("#geo-label").textContent();
     assert.match(geography, /OSM vectors/);
     assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
+    assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
+    assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
     console.log("Live geography:", geography);
     assert.match(await page.locator("#engine").textContent(), /Three.js/, "3D must be default with verified vectors and working WebGL");
     await page.waitForFunction(() =>
@@ -77,6 +79,8 @@ try {
         document.querySelector("#retry-map")?.disabled===false,{}, {timeout:90000});
     assert.match(await page.locator("#map-status").textContent(),/Verified OSM/);
     assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
+    assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
+    assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
     assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
     assert.equal(await page.locator(".category-buttons button svg use").count(),21);
     assert.equal(await page.locator('[data-photo-action="camera"] use').getAttribute("href"),"#CAMERA");

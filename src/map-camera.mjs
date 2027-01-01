@@ -56,3 +56,33 @@ export function scaleBar(metresPerPixel, maxPixels = 92) {
             Number(metres.toPrecision(2)) + " m"
     };
 }
+
+
+// Screenshot-matched presets, measured from the displayed compass and tilt.
+// Bearings follow the existing camera's north-up convention.
+export const MAP_PRESETS=Object.freeze({
+    public:Object.freeze({bearing:36,elevation:40}),
+    report:Object.freeze({bearing:68,elevation:40})
+});
+export function mapPreset(reportPicker=false){return MAP_PRESETS[reportPicker?"report":"public"];}
+
+/** Fit the actual projected ward vertices, not the axis-aligned bbox corners.
+ * The vertical padding accounts for buildings and the boundary curtain.
+ * Metre scale changes with viewport dimensions, never with CSS/device pixels.
+ */
+export function fitWardCamera(vertices,viewportWidth,viewportHeight,preset,verticalPadding=90){
+    const theta=preset.bearing*radians,s=Math.sin(theta),c=Math.cos(theta);
+    let left=Infinity,right=-Infinity,near=Infinity,far=-Infinity;
+    for(const [x,z] of vertices){
+        const u=x*c-z*s,v=x*s+z*c;
+        left=Math.min(left,u);right=Math.max(right,u);
+        near=Math.min(near,v);far=Math.max(far,v);
+    }
+    if(![left,right,near,far].every(Number.isFinite))throw Error("Missing ward fit geometry");
+    const altitude=preset.elevation*radians,aspect=Math.max(.1,viewportWidth/Math.max(1,viewportHeight));
+    // Lift the projected centre half the reserved building/wall height.
+    const midU=(left+right)/2,midV=(near+far)/2-verticalPadding*Math.cos(altitude)/(2*Math.max(.35,Math.sin(altitude)));
+    const target=[midU*c+midV*s,-midU*s+midV*c];
+    const width=right-left,depth=(far-near)*Math.sin(altitude)+verticalPadding*Math.cos(altitude);
+    return {target,span:Math.max(40,width/aspect,depth)*1.19,bearing:preset.bearing,elevation:preset.elevation};
+}

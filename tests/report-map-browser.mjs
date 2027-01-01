@@ -87,12 +87,14 @@ try{
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#map > canvas").count(),1);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
+        assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
+        assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
         assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
         const scale=Number(await page.locator("#map-scale").getAttribute("data-resolution"));
         await page.locator("#map-zoom-in").click();
         await page.waitForFunction(value=>Number(document.querySelector("#map-scale").dataset.resolution)<value,scale);
         await page.locator("#map-rotate-right").click();
-        await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("30"));
+        await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("98"));
         await page.locator("#map-north").click();
         await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("0"));
         assert.equal(await page.locator("#map").getAttribute("data-vector-count"),"27");

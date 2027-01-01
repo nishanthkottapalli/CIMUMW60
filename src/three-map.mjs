@@ -2,12 +2,11 @@
  * Orthographic geographic scene. All geometry and camera movement use metres.
  * Pointer gestures are independent of civic data; no external map requests.
  */
-import { parts, lines, height, width } from "./geography.mjs";
+import { parts, lines, points, height, width } from "./geography.mjs";
 import { COLOURS, markerColour, defaultLayers, treeDimensions, isVegetation, createMapLabels } from "./map-style.mjs";
-import { bearing, clamp, fitSpan, panTarget, zoomSpan } from "./map-camera.mjs";
+import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 
-const DEFAULT_ELEVATION = 65;
 const RADIANS = Math.PI / 180;
 
 function shapeFor(T, polygon, project) {
@@ -257,9 +256,11 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     selection.renderOrder = 110;
     scene.add(selection);
 
+    const preset=mapPreset(options.reportPicker);
+    const wardVertices=points(world.ward.geometry).map(projection.toWorld);
     let target = [0, 0];
-    let heading = 0;
-    let elevation = DEFAULT_ELEVATION;
+    let heading = preset.bearing;
+    let elevation = preset.elevation;
     let span = 1000;
     let frame = 0;
     let disposed = false;
@@ -293,7 +294,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         if (disposed || !element.clientWidth || !element.clientHeight) return;
         if (needsInitialFit) {
             const visible = viewport();
-            span = fitSpan(extentWidth, extentDepth, visible.width, visible.height, heading, elevation);
+            const fit=fitWardCamera(wardVertices,visible.width,visible.height,{bearing:heading,elevation});
+            target=fit.target;span=fit.span;
             needsInitialFit = false;
         }
         const size = viewport();
@@ -312,6 +314,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         camera.lookAt(target[0], 0, target[1]);
         camera.updateProjectionMatrix();
 
+        element.dataset.bearing=String(Math.round(bearing(heading)));
+        element.dataset.elevation=String(Math.round(elevation));
         const markerSize = clamp(span / size.height * 5, 1.3, 60);
         for (const marker of markers.children) marker.scale.setScalar(markerSize);
         selection.scale.setScalar(markerSize * 1.2);
@@ -329,15 +333,16 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function fit() {
         target = [0, 0];
-        heading = 0;
-        elevation = DEFAULT_ELEVATION;
+        heading = preset.bearing;
+        elevation = preset.elevation;
         if (!element.clientWidth || !element.clientHeight) {
             needsInitialFit = true;
             return;
         }
         needsInitialFit = false;
         const size = viewport();
-        span = fitSpan(extentWidth, extentDepth, size.width, size.height, heading, elevation);
+        const fit=fitWardCamera(wardVertices,size.width,size.height,preset);
+        target=fit.target;span=fit.span;
         draw();
     }
 
@@ -366,8 +371,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         needsInitialFit = false;
         target = projection.toWorld(view.centre);
         span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
-        heading = view.is3d ? bearing(view.bearing || 0) : 0;
-        elevation = view.is3d ? clamp(view.elevation || DEFAULT_ELEVATION, 35, 85) : DEFAULT_ELEVATION;
+        heading = view.is3d ? bearing(view.bearing || 0) : preset.bearing;
+        elevation = view.is3d ? clamp(view.elevation || preset.elevation, 35, 85) : preset.elevation;
         draw();
     }
 
