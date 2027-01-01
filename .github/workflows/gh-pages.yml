@@ -49,8 +49,10 @@ jobs:
       - run: npm run build:google
       - run: npx playwright install --with-deps chromium
       - name: Verify published boundary and require public OSM snapshot
-        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace'))
-        run: node scripts/prepare-public-osm.mjs --require-vectors
+        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace' || github.head_ref == 'v0.6.2-map-continuity'))
+        run: |
+          node scripts/prepare-public-osm.mjs --require-vectors
+          node scripts/prepare-mumbai-context.mjs
       - name: Build public site with configured intake endpoint
         env:
           CIMUMW60_GOOGLE_WEBAPP_URL: ${{ vars.CIMUMW60_GOOGLE_WEBAPP_URL }}

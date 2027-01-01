@@ -5,13 +5,14 @@ import { createHash } from "node:crypto";
 import { SOURCE_REVISION, publishedBoundary } from "../src/public-geography.mjs";
 import { validatePublication } from "../src/publication.mjs";
 import {FILES,readRelease,validateRelease} from "../src/geographic-release.mjs";
+import {validateRegionalSnapshot} from "../src/mumbai-context.mjs";
 
 const allowed = new Set([
     ".nojekyll", "index.html", "report.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs",
     "src/ward-display.mjs", "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
-    "src/map-navigation.mjs", "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs",
+    "src/map-navigation.mjs", "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/mumbai-context.mjs",
     "src/taxonomy.mjs", "src/category-guide.mjs", "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs",
     "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg",
     "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.esm.js",
@@ -20,7 +21,7 @@ const allowed = new Set([
     "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png",
     "vendor/three/three.module.js", "vendor/three/three.core.js", "vendor/three/LICENSE",
     "vendor/polygon-clipping/polygon-clipping.umd.min.js", "vendor/polygon-clipping/LICENSE",
-    "data/ward60-boundary.json", "data/publication.json", "data/public-geography/osm.json",
+    "data/ward60-boundary.json", "data/publication.json", "data/mumbai-context.json", "data/public-geography/osm.json",
     "data/public-geography/manifest.json",
     ...["manifest.json",...Object.values(FILES)].map(f=>"data/geography/ward60/"+f)
 ]);
@@ -35,6 +36,8 @@ async function walk(directory) {
 }
 
 await walk("_site");
+const regional=await validateRegionalSnapshot(JSON.parse(await fs.readFile("_site/data/mumbai-context.json","utf8")));
+console.log(regional?"Verified regional context: "+JSON.stringify(regional.count):"Regional context unavailable; local fallback only");
 if(process.env.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED!=="1")await assert.rejects(fs.access("_site/data/ward60-boundary.json"),/ENOENT/);
 const reviewed=await readRelease(async url=>new Response(await fs.readFile(url)),new URL("../_site/data/geography/ward60/",import.meta.url));
 const sourceRelease=validateRelease(JSON.parse(await fs.readFile("geography/current.json","utf8")));

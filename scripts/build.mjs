@@ -5,6 +5,7 @@ import { buildEvaluation } from "./build-evaluation.mjs";
 import { buildGeography } from "./build-geography.mjs";
 import { validatePublication } from "../src/publication.mjs";
 import { publishedBoundary } from "../src/public-geography.mjs";
+import {validateRegionalSnapshot,unavailableRegion} from "../src/mumbai-context.mjs";
 
 const publicBuild = true;
 const output = publicBuild ? "_site" : ".";
@@ -41,7 +42,7 @@ if (publicBuild) {
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
         "src/maps.mjs", "src/ward-display.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
-        "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
+        "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs", "src/mumbai-context.mjs", "src/taxonomy.mjs", "src/category-guide.mjs",
         "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs", "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg"
     ]) {
         await copy(file, path.join(output, file));
@@ -58,6 +59,9 @@ if (publicBuild) {
     await fs.writeFile(path.join(output,"data/publication.json"),JSON.stringify(publication,null,2)+"\n");
     await buildEvaluation(output);
     await buildGeography(output);
+    let regional=unavailableRegion();
+    try{regional=JSON.parse(await fs.readFile("build/mumbai-context.json","utf8"));await validateRegionalSnapshot(regional);}catch(error){if(error.code!=="ENOENT")throw error;}
+    await fs.writeFile(path.join(output,"data/mumbai-context.json"),JSON.stringify(regional));
 
     // Verification is not a redistribution licence. Keep the source fixture
     // outside Pages unless the operator has documented applicable permission.

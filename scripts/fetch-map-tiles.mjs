@@ -46,7 +46,8 @@ export function styleProperties(layer, properties) {
     }
     if (layer === "transportation_name" && names.name && !["rail","transit","aerialway","ferry"].includes(String(properties.class))) return {layer:"poi",tags:{...names,kind:"road_label"}};
     if (layer === "poi" && names.name) return {layer:"poi",tags:{...names,kind:String(properties.class||"place")}};
-    if (layer === "water") return { layer: "water", tags: { natural: "water", ...names } };
+    if (layer === "water" || layer === "waterway") return { layer: "water", tags: { natural: "water", ...names } };
+    if(layer==="place"&&names.name)return {layer:"poi",tags:{...names,kind:"neighbourhood"}};
     if (layer === "landuse" || layer === "landcover" || layer === "park") {
         return { layer: "landuse", tags: { landuse: String(properties.class || "mapped"), ...names } };
     }
@@ -73,7 +74,7 @@ async function fetchBounded(url, limit) {
     return Buffer.concat(chunks);
 }
 
-export async function fetchTileSnapshot(extent) {
+export async function fetchTileSnapshot(extent,{context=false}={}) {
     const metadata = JSON.parse((await fetchBounded(TILEJSON, 1024 * 1024)).toString("utf8"));
     const template = metadata.tiles?.[0];
     if (typeof template !== "string" || !template.startsWith("https://tiles.openfreemap.org/")) {
@@ -95,11 +96,12 @@ export async function fetchTileSnapshot(extent) {
     for (const [x, y] of coordinates) {
         const url = template.replace("{z}", zoom).replace("{x}", x).replace("{y}", y);
         const tile = new VectorTile(new Pbf(await fetchBounded(url, MAX_TILE_BYTES)));
-        for (const layerName of ["building", "transportation", "transportation_name", "poi", "water", "landuse", "landcover", "park"]) {
+        for (const layerName of ["building", "transportation", "transportation_name", "poi", "water", "waterway", "landuse", "landcover", "park", "place"]) {
             const layer = tile.layers[layerName];
             if (!layer) continue;
             for (let index = 0; index < layer.length; index++) {
                 const item = layer.feature(index);
+                if(context&&layerName==="poi"&&!["school","hospital","railway","bus","college","town_hall","park","station","place_of_worship","university","police","library"].includes(String(item.properties.class)))continue;
                 const properties = styleProperties(layerName, item.properties);
                 if (!properties) continue;
                 let geometry = item.toGeoJSON(x, y, zoom).geometry;
