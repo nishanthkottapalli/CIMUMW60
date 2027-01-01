@@ -54,3 +54,15 @@ test("merged meshes retain UVs and picking face identity",()=>{
     assert.equal(meshes[0].userData.faces[0].feature.id,feature.id);
     meshes.forEach(m=>m.geometry.dispose());material.dispose();
 });
+
+test("road texture coordinates are continuous in metre-space across source segments",()=>{
+    const road=(id,line,surface)=>({id,type:"Feature",geometry:{type:"LineString",coordinates:line},properties:{layer:"road",tags:{highway:"residential",surface,width:"6"}}});
+    const group=new T.Group(),material=new T.MeshBasicMaterial();
+    const meshes=makeBatches(T,{vectors:{features:[road("a",[[0,0],[30,0]],"asphalt"),road("b",[[30,0],[60,0]],"asphalt")]},projection:{toWorld:project}},()=>material,()=>group,false,terrain);
+    const fills=meshes.filter(m=>m.userData.materialClass==="road-local~asphalt");
+    assert.ok(fills.length>0);
+    for(const m of fills){const p=m.geometry.attributes.position,u=m.geometry.attributes.uv;
+        for(let i=0;i<p.count;i++){assert.equal(u.getX(i),p.getX(i));assert.equal(u.getY(i),p.getZ(i));}
+    }
+    meshes.forEach(m=>m.geometry.dispose());material.dispose();
+});

@@ -114,6 +114,8 @@ try{
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
         assert.ok(Number(await page.locator("#map").getAttribute("data-architecture-count"))>0);
+        await page.locator("#report-scene-style").selectOption("untextured");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"untextured");
         await page.locator("#report-scene-style").selectOption("botanical");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"botanical");
         await page.locator("#report-scene-style").selectOption("mono");

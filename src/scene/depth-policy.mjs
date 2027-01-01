@@ -1,3 +1,4 @@
+import {splitMaterial,ROAD_TEXTURE_PRIORITY} from "../materials/surface-classes.mjs";
 /** Orthographic depth interval for the actual projected height slab.
  * Unlike a fixed 50 km far plane, this remains tight as the map zooms.
  */
@@ -31,11 +32,13 @@ const strata={ground:0,landuse:1,vegetation:2,mangrove:3,water:4,footpath:6,
 export function depthStyle(material){
     // Bridge-specific materials share their base colour but render above
     // ordinary road surfaces. A tunnel is never rendered as surface asphalt.
-    const bridge=material.startsWith("bridge-"),key=bridge?material.slice(7):material;
+    const {base,texture}=splitMaterial(material);
+    const bridge=base.startsWith("bridge-"),key=bridge?base.slice(7):base;
+    const extra=ROAD_TEXTURE_PRIORITY[texture]??0;
     const tier=strata[key];
     if(tier===undefined)return {order:30,offset:0,polygonOffset:false,units:0};
     const rank=tier+(bridge?12:0);
-    return {order:rank,offset:key==="ground"?-.08:.025+rank*.035,
-        polygonOffset:key!=="ground",units:-rank*2};
+    return {order:rank,offset:key==="ground"?-.08:.025+rank*.035+extra*.004,
+        polygonOffset:key!=="ground",units:-rank*2-extra*.25};
 }
 export function roadMaterial(material,bridge=false){return bridge?"bridge-"+material:material;}

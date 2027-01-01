@@ -1,6 +1,7 @@
 /** Source colours win; material-class palettes are representative estimates.
  * No random building colour or satellite-derived facade claim.
  */
+import {buildingSurfaceClasses} from "./surface-classes.mjs";
 const COLORS={white:"#edece6",grey:"#b0b3b3",gray:"#b0b3b3",black:"#3e4344",red:"#aa594d",
     brown:"#8a7060",beige:"#d7c5aa",cream:"#e5d8bb",yellow:"#d9c16e",blue:"#7899ab",
     green:"#8eaa87",orange:"#c18c61",silver:"#c1c7c8",terracotta:"#b5775f"};
@@ -26,5 +27,5 @@ export function buildingAppearance(tags={}) {
     return {wallColour:wall||WALL[wallMaterial]||"#c8bdb0",roofColour:roof||ROOF[roofMaterial]||"#b9b6ae",
         wallSource:wall?"mapped colour":WALL[wallMaterial]?"representative mapped material":"representative default",
         roofSource:roof?"mapped colour":ROOF[roofMaterial]?"representative mapped material":"representative default",
-        material};
+        material,textures:buildingSurfaceClasses(tags,material)};
 }

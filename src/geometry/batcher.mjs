@@ -6,6 +6,7 @@ import {treeInstances} from "./vegetation.mjs";
 import {roadSpec} from "./road-spec.mjs";
 import {depthStyle,roadMaterial} from "../scene/depth-policy.mjs";
 import {coverMaterial} from "./surface-stack.mjs";
+import {materialKey,splitMaterial} from "../materials/surface-classes.mjs";
 
 /** Merge small geographic batches per layer/cell; retain per-face feature identity. */
 export function makeBatches(T, world, materialFor, groupFor, context=false, terrain) {
@@ -16,6 +17,14 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         if (!geometry) return;
         const raw = geometry.index ? geometry.toNonIndexed() : geometry;
         if (raw !== geometry) geometry.dispose();
+        // A shared metre-space horizontal texture phase eliminates visible
+        // seams between adjacent road segments and overlapping same-class fills.
+        const style=splitMaterial(material);
+        if(style.texture&&(!style.base.startsWith("building-")||style.base==="building-roof")){
+            const p=raw.getAttribute("position"),uv=new Float32Array(p.count*2);
+            for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i);uv[i*2+1]=p.getZ(i);}
+            raw.setAttribute("uv",new T.BufferAttribute(uv,2));
+        }
         raw.computeBoundingBox();
         const box = raw.boundingBox;
         const x = (box.min.x + box.max.x) / 2;
@@ -36,11 +45,11 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         const material=feature.properties.displayCover||(["landuse","water"].includes(layer)?coverMaterial(feature):layer);
         for (const polygon of parts(geometry)) {
             if(layer==="building"){
-                const model=buildingMeshes(T,polygon,project,tags,terrain);
-                const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource}}};
-                for(const item of model.items)add(item.geometry,layer,rendered,item.material);
+                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id);
+                const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource,textures:model.appearance.textures}}};
+                for(const item of model.items)add(item.geometry,layer,rendered,materialKey(item.material,item.texture));
             }else {
-                const surface=road?roadMaterial("road-area",road.bridge):material;
+                const surface=road?materialKey(roadMaterial("road-area",road.bridge),road.surface.kind):materialKey(material,material==="mangrove"?"mangrove-canopy":material==="vegetation"?"canopy":null);
                 const style=depthStyle(surface);
                 add(surfaceGeometry(T,polygon,project,terrain,style.order===30?.06:style.offset),layer,feature,surface);
             }
@@ -48,7 +57,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
 
         for (const line of lines(geometry)) {
             const roadWidth=road?.width??(layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags));
-            const surface=road?roadMaterial(road.material,road.bridge):material;
+            const surface=road?materialKey(roadMaterial(road.material,road.bridge),road.surface.kind):material;
             const edge=roadMaterial("road-edge",road?.bridge);
             const style=depthStyle(surface);
             const y=style.order===30?(layer==="tree"?.18:.09):style.offset;

@@ -49,7 +49,7 @@ jobs:
       - run: npm run build:google
       - run: npx playwright install --with-deps chromium
       - name: Verify published boundary and require public OSM snapshot
-        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace' || github.head_ref == 'v0.6.2-map-continuity' || github.head_ref == 'v0.6.2.1-renderer-stability' || github.head_ref == 'v0.6.4-scene-foundations' || github.head_ref == 'v0.6.5-architectural-geometry' || github.head_ref == 'v0.6.6-brand-roads-vegetation' || github.head_ref == 'v0.6.7-visible-area' || github.head_ref == 'v0.6.8-scene-quality' || github.head_ref == 'v0.7.0-rc.1-streaming' || github.head_ref == 'v0.7.0-rc.3-botanical'))
+        if: (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && (github.head_ref == 'v0.5.7-geographic-fidelity' || github.head_ref == 'v0.6.1-civic-workspace' || github.head_ref == 'v0.6.2-map-continuity' || github.head_ref == 'v0.6.2.1-renderer-stability' || github.head_ref == 'v0.6.4-scene-foundations' || github.head_ref == 'v0.6.5-architectural-geometry' || github.head_ref == 'v0.6.6-brand-roads-vegetation' || github.head_ref == 'v0.6.7-visible-area' || github.head_ref == 'v0.6.8-scene-quality' || github.head_ref == 'v0.7.0-rc.1-streaming' || github.head_ref == 'v0.7.0-rc.3-botanical' || github.head_ref == 'v0.7.0-rc.4-urban-materials'))
         run: |
           node scripts/prepare-public-osm.mjs --require-vectors
           node scripts/prepare-mumbai-context.mjs
@@ -66,6 +66,15 @@ jobs:
       - run: node tests/scene-rotation-browser.mjs
       - run: node tests/mesh-stream-browser.mjs
       - run: node tests/botanical-browser.mjs
+      - run: node tests/urban-materials-browser.mjs
+      - name: Retain actual synthetic urban materials render
+        if: github.event_name == 'pull_request' && github.head_ref == 'v0.7.0-rc.4-urban-materials'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: urban-materials-preview
+          path: build/urban-materials-preview/
+          retention-days: 3
       - name: Retain synthetic botanical rendering evidence
         if: github.event_name == 'pull_request' && github.head_ref == 'v0.7.0-rc.3-botanical'
         continue-on-error: true

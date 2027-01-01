@@ -68,7 +68,7 @@ export function createSceneQuality(T,renderer,sun,features,ground,materials,init
             const key=[x,y,z,half,detail].join(":");
             if(key!==lastShadowKey){renderer.shadowMap.needsUpdate=true;lastShadowKey=key;}
         }
-        materials.setDetail({facades:settings.facades&&detail==="detailed",contact:settings.contact});
+        materials.setDetail({textures:profile!=="economy",facades:settings.facades&&detail==="detailed",contact:settings.contact});
         return {profile,detail,shadows:enabled,pixelRatio,resized};
     }
     return {update,register,unregister,setProfile(name){if(Object.hasOwn(QUALITY_PROFILES,name)){profile=name;lastShadowKey="";}},

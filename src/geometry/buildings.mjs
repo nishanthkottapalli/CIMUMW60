@@ -28,7 +28,10 @@ function cap(T,patch,base,heightAt,positions,uvs,up=true) {
         appendTriangle(positions,uvs,...vertices.map(p=>[p[0],base+heightAt(p),p[1]]),...vertices);
     }
 }
-export function buildingMeshes(T,polygon,project,tags,terrain) {
+export function buildingMeshes(T,polygon,project,tags,terrain,identity="") {
+    // Deterministic representative texture phase; floor and bay alignment stay intact.
+    let hash=0;for(const ch of String(identity))hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
+    const facadePhase=(hash%4)*3;
     const footprint=polygon.map(r=>r.map(project));
     const spec=buildingSpec(tags),plan=roofPlan(footprint,spec,tags),appearance=buildingAppearance(tags);
     const ground=Math.min(...footprint[0].map(p=>terrain.sample(...p)));
@@ -48,7 +51,7 @@ export function buildingMeshes(T,polygon,project,tags,terrain) {
             const ah=ground+plan.heightAt(a),bh=ground+plan.heightAt(b);
             const p=[a[0],base,a[1]],q=[b[0],base,b[1]],r=[b[0],bh,b[1]],s=[a[0],ah,a[1]];
             // UV.x is metres; UV.y is floor units, so windows align with levels.
-            const u=distance,v=distance+length,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
+            const u=distance+facadePhase,v=distance+length+facadePhase,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
             appendTriangle(walls,wallUV,p,r,q,[u,0],[v,vb],[v,0]);
             appendTriangle(walls,wallUV,p,s,r,[u,0],[u,va],[v,vb]);
             distance+=length;
@@ -58,7 +61,7 @@ export function buildingMeshes(T,polygon,project,tags,terrain) {
     // Cap elevated building parts from below as well. No invented support columns.
     if(spec.base>0)cap(T,plan.rings,ground,()=>spec.base,roofs,roofUV,false);
     const items=[];
-    if(walls.length)items.push({geometry:meshGeometry(T,walls,wallUV,appearance.wallColour),material:appearance.material});
-    if(roofs.length)items.push({geometry:meshGeometry(T,roofs,roofUV,appearance.roofColour),material:"building-roof"});
+    if(walls.length)items.push({geometry:meshGeometry(T,walls,wallUV,appearance.wallColour),material:appearance.material,texture:appearance.textures.wall});
+    if(roofs.length)items.push({geometry:meshGeometry(T,roofs,roofUV,appearance.roofColour),material:"building-roof",texture:appearance.textures.roof});
     return {items,spec,roof:plan.kind,roofFallback:plan.fallback,appearance};
 }
