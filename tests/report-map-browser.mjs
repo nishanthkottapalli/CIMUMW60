@@ -90,6 +90,10 @@ async function contextFor(viewport,mode="full"){
     await page.goto(base+"report.html?category=R01");
     await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&
         !document.querySelector("#map-status")?.textContent.startsWith("Loading"));
+    if(await page.locator("#map").getAttribute("data-mode")==="3d")await page.waitForFunction(()=>document.querySelector("#map").dataset.tilePending==="0");
+    assert.equal(await page.locator("footer.cw-footer").count(),1);
+    assert.match(await page.locator("footer.cw-footer").textContent(),/^CIMUMW60 · Public reporting · v\d+\.\d+\.\d+/);
+    assert.equal(await page.locator("footer.cw-footer").evaluate(n=>getComputedStyle(n).textAlign),"center");
     return {context,page,errors,verify:async()=>{
         assert.equal(tileRequests,0,"No public raster requests");
         assert.equal(markerRequests,0,"No marker image asset requests");

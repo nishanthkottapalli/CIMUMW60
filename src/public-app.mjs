@@ -194,7 +194,7 @@ function updateControls() {
 function updateQualityStatus(){
     const d=$("map").dataset;
     $("scene-performance").textContent=state.mode==="3d"&&d.renderFrames?
-        d.detailLevel+" · "+d.drawCalls+" draw calls · "+Number(d.triangles).toLocaleString("en-IN")+" triangles · "+d.renderMs+" ms CPU submission · shadows "+d.shadows:"";
+        d.detailLevel+" · "+d.drawCalls+" draw calls · "+Number(d.triangles).toLocaleString("en-IN")+" triangles · "+d.renderMs+" ms CPU submission · shadows "+d.shadows+" · "+d.tileActive+"/"+d.tileTotal+" active context tiles · "+d.tilePending+" loading · "+d.tileResident+" resident":"";
 }
 
 async function renderMap(preserveView = false) {

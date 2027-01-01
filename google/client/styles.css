@@ -39,7 +39,7 @@ input:not([type=checkbox]),select,textarea{width:100%;min-height:44px;padding:10
 #image-canvas{touch-action:none}
 #message{font-weight:600}
 [hidden]{display:none!important}
-footer{color:#536761;font-size:12px;text-align:center;padding:20px}
+
 @media(max-width:440px){.step{padding:12px}main{padding:15px 10px}#map{height:290px}.category-buttons button{font-size:12px;padding:8px}}
 
 /* PDF-inspired monochrome Snap / Pick / Send layout. */

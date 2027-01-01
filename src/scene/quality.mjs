@@ -15,10 +15,20 @@ export function detailLevel(previous,metresPerPixel,profile){
 export function createSceneQuality(T,renderer,sun,features,ground,materials,initial="balanced"){
     let profile=Object.hasOwn(QUALITY_PROFILES,initial)?initial:"balanced";
     let detail="detailed",shadowEnabled=false,lastShadowKey="",lastPixelRatio=null;
-    const treeMeshes=features.filter(mesh=>mesh.isInstancedMesh&&mesh.userData.lodGeometries);
-    const solid=features.filter(mesh=>mesh.userData.layer==="building"||mesh.isInstancedMesh);
-    for(const mesh of solid)mesh.castShadow=true;
-    for(const mesh of [...features,...ground])mesh.receiveShadow=true;
+    const treeMeshes=new Set();
+    function register(meshes){
+        for(const mesh of meshes){
+            if(mesh.userData.layer==="building"||mesh.isInstancedMesh)mesh.castShadow=true;
+            mesh.receiveShadow=true;
+            if(mesh.isInstancedMesh&&mesh.userData.lodGeometries){
+                treeMeshes.add(mesh);mesh.geometry=mesh.userData.lodGeometries[detail];
+                mesh.computeBoundingBox();mesh.computeBoundingSphere();
+            }
+        }
+        lastShadowKey="";
+    }
+    function unregister(meshes){for(const mesh of meshes)treeMeshes.delete(mesh);lastShadowKey="";}
+    register([...features,...ground]);
     renderer.shadowMap.type=T.PCFShadowMap;
     renderer.shadowMap.autoUpdate=false;
     // Cap shadow texture dimensions for tablet/mobile GPUs.
@@ -61,7 +71,7 @@ export function createSceneQuality(T,renderer,sun,features,ground,materials,init
         materials.setDetail({facades:settings.facades&&detail==="detailed",contact:settings.contact});
         return {profile,detail,shadows:enabled,pixelRatio,resized};
     }
-    return {update,setProfile(name){if(Object.hasOwn(QUALITY_PROFILES,name)){profile=name;lastShadowKey="";}},
+    return {update,register,unregister,setProfile(name){if(Object.hasOwn(QUALITY_PROFILES,name)){profile=name;lastShadowKey="";}},
         invalidate(){lastShadowKey="";},
         dispose(){sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();}};
 }
