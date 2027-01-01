@@ -124,6 +124,11 @@
     }
 
     async function publicBoundary() {
+        if (evaluation) {
+            const {loadPublishedBoundary} = await import("./src/public-geography.mjs");
+            const {extractWard} = await import("./src/geography.mjs");
+            return extractWard(await loadPublishedBoundary({offlineOnly:!navigator.onLine}));
+        }
         const rev = "e7867df1451d09351d4f2d870fe1603e17ca41d4";
         const tail = "/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
         const sources = [
@@ -154,6 +159,18 @@
                 boundaryLayer = L.geoJSON(boundary,{interactive:false,style:{color:"#087d79",weight:3,fillOpacity:.05}}).addTo(map);
                 map.fitBounds(boundaryLayer.getBounds(),{padding:[15,15]});
                 $("map-status").textContent = "Approximate October 2025 electoral outline.";
+                if(evaluation) {
+                    try {
+                        const geo=await import("./src/public-geography.mjs");
+                        const snapshot=await geo.loadPublishedSnapshot({offlineOnly:!navigator.onLine});
+                        const world=geo.snapshotWorld(snapshot,{type:"FeatureCollection",features:[boundary]});
+                        const features=world.vectors.features.filter(item=>["building","road","footpath","water","landuse"].includes(item.properties.layer));
+                        L.geoJSON(features,{interactive:false,style:feature=>({color:feature.properties.layer==="road"?"#777":"#aaa",weight:feature.properties.layer==="road"?2:1,fillOpacity:.32})}).addTo(map).bringToBack();
+                        boundaryLayer.bringToFront();
+                        map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
+                        $("map-status").textContent="Real OSM streets and buildings · approximate 2025 ward outline.";
+                    }catch{}
+                }
             } catch {
                 $("map-status").textContent = "Outline unavailable. Use street tiles or enter coordinates. The server still validates ward membership.";
             }
@@ -282,7 +299,7 @@
         try{const result=await rpc("getReceipt",{report_id:match[1],receipt_secret:match[2]});$("lookup-result").textContent=statusLabels[result.status]||"Unknown status";}
         catch(error){$("lookup-result").textContent=error.message;}
     };
-    $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say("Tracking code copied.");}catch{$("receipt-code").select();}};
+    $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say(evaluation?"Report reference copied.":"Tracking code copied.");}catch{$("receipt-code").select();}};
     $("locate").onclick=()=>{
         if(!navigator.geolocation){say("Location access unavailable. Select the map point manually.");return;}
         navigator.geolocation.getCurrentPosition(position=>{setLocation(position.coords.latitude,position.coords.longitude);map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});

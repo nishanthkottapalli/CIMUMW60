@@ -1,6 +1,6 @@
 # CIMUMW60 — Civic Intelligence Mumbai Ward 60
 
-v0.5.2. Public browser map, anonymous reporting and reviewed civic board.
+v0.5.3. Public browser map, anonymous reporting and reviewed civic board.
 CIMUMW60 branding is retained. The private admin application, local evidence
 workflows, Google sync and computer vision live in the private
 [CIMUMW60-MLOps repository](https://github.com/nishanthkottapalli/CIMUMW60-MLOps).
@@ -63,3 +63,21 @@ views when configured. No sample complaint statistics, exact public pins or
 hotspots are invented. The current publication contract has no generalised
 hotspot coordinates or independent resolution durations. Those require the
 private workflow to publish reviewed values in a future increment.
+
+## Supervised evaluation (no Google dependency)
+
+The public reporting form is available at report.html when the future Google
+webapp URL is unset. It produces a minimised report package after explicit
+evaluation consent, with optional separate training permission. Download and
+transfer privately to the authorised CIMUMW60-MLOps coordinator. A downloaded
+package is NOT an online submission or a server receipt. Do not send it via
+public links or commit plaintext. The internal evaluation console validates,
+encrypts and synchronises the collected records into the private repository.
+
+The public Pages build accepts only publication/current.json, a strict
+allowlisted, manually approved snapshot. Copy only an inspected export from
+the internal console. No synthetic cases, original photos, exact pins,
+tracking secrets or internal notes. Hotspots use 80m grid cells containing
+at least three distinct open reviewed cases; this is aggregation, not
+physical-asset deduplication. Empty state is explicit. Google remains a
+separate future production backend. No online evaluation gateway is deployed.

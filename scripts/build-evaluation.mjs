@@ -41,7 +41,7 @@ export async function buildEvaluation(output) {
     const {createHash} = await import("node:crypto");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match =>
         "'sha256-"+createHash("sha256").update(match[1]).digest("base64")+"'");
-    const policy = "default-src 'self'; script-src "+scripts.join(" ")+"; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src https://raw.githubusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'none'";
+    const policy = "default-src 'self'; script-src 'self' "+scripts.join(" ")+"; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://nishanthkottapalli.github.io; object-src 'none'; base-uri 'none'; form-action 'none'";
     html = html.replace("<head>","<head>\n    <meta http-equiv=\"Content-Security-Policy\" content=\""+policy+"\">");
     await fs.writeFile(path.join(output,"report.html"),html);
 }

@@ -49,6 +49,13 @@ export function validatePublication(value) {
             spot.location[0]>72.809 && spot.location[0]<72.841 &&
             spot.location[1]>19.119 && spot.location[1]<19.161 &&
             Number.isInteger(spot.count) && spot.count >= 3);
+        const cell=spot.id.match(/^cell-(-?\d+)-(-?\d+)$/);
+        const x=Number(cell[1]), y=Number(cell[2]);
+        const expected=[
+            Math.round((72.825+(x+.5)*80/(111195*Math.cos(19.141*Math.PI/180)))*10000)/10000,
+            Math.round((19.141+(y+.5)*80/111195)*10000)/10000
+        ];
+        ensure(spot.location.every((point,index)=>Math.abs(point-expected[index])<1e-8));
         hotspotIds.add(spot.id);count+=spot.count;
     }
     ensure(count <= value.observations.filter(row=>OPEN.has(row.status)).length);
