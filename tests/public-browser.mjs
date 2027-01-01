@@ -113,7 +113,9 @@ try {
         await page.locator("#mode2d").click();
         await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet") && document.querySelector("#page-map").getAttribute("aria-busy") === "false");
     }
-    assert.equal(await page.locator("#page-civic").isVisible(), false);
+    assert.equal(await page.locator("#page-civic,.hotspot-section,[data-page=board]").count(),0);
+    assert.equal(await page.locator("#page-map #page-board").isVisible(),true);
+    assert.equal(await page.locator("#private-report").isVisible(),true);
     assert.match(await page.locator("#geo-label").textContent(), /Ward|ward/);
     const before = await resolution(page);
     await page.locator("#map-zoom-in").click();
@@ -127,6 +129,7 @@ try {
     }
     await page.locator("#map-selection-summary").waitFor({ state: "visible" });
     assert.match(await page.locator("#map-selection-location").textContent(), /\d+\.\d+/);
+    await page.locator("#map-inspect-selection").click();
     await page.locator("#clear-selection").click();
     assert.equal(await page.locator("#map-selection-summary").isVisible(), false);
 
@@ -150,12 +153,13 @@ try {
         const tilt = await page.locator("#map-tilt").textContent();
         await page.locator("#map-tilt").click();
         await page.waitForFunction(previous => document.querySelector("#map-tilt").textContent !== previous, tilt);
-        await page.locator(".layers-section summary").click();
+        await page.locator("#map-layer-shortcut").click();
         const building = page.locator('[data-map-layer="building"]');
         await building.uncheck();
         assert.equal(await building.isChecked(), false);
         await page.locator("#restore-layers").click();
         assert.equal(await building.isChecked(), true);
+        await page.locator("#map-layer-shortcut").click();
         await page.locator("#map-fit").click();
         await page.locator("#mode2d").click();
         await page.waitForFunction(() =>
@@ -164,18 +168,27 @@ try {
         console.log("Actual Ward 60 geometry rendered in both engines; zoom, rotate, north, tilt and layer controls passed.");
     }
 
-    await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /Report an issue/);
-    assert.equal(await page.locator(".category-item").count(), 21);
-    await page.locator("#category-search").fill("Pothole");
-    assert.equal(await page.locator(".category-item").count(), 1);
-    await page.locator('[data-category="R01"]').click();
-    assert.equal(await page.locator("#reporting-guide").isVisible(), true);
-    await page.locator("#close-reporting").click();
-    assert.equal(await page.locator("#reporting-guide").isVisible(), false);
-    await page.locator('[data-page="board"]').click();
     assert.match(await page.locator("#page-board").textContent(), /Live board/);
-    assert.equal(await page.locator(".board-metrics > div").count(), 4);
+    assert.equal(await page.locator(".board-metrics > div").count(),4);
+    assert.equal(await page.locator("#map").isVisible(),true);
+    // CTA must open the actual form without the old category page or dialog.
+    if((await page.locator("#private-report").getAttribute("href")).startsWith(base)){
+        await page.locator("#map-fit").click();
+        const box=await page.locator("#map").boundingBox();
+        for(const [x,y] of [[.5,.5],[.4,.5],[.6,.5],[.5,.4],[.5,.6],[.4,.4],[.6,.6]]){
+            await page.mouse.click(box.x+box.width*x,box.y+box.height*y);
+            if(await page.locator("#map-selection-summary").isVisible())break;
+        }
+        await page.locator("#private-report").click();
+        await page.waitForURL("**/report.html");
+        await page.waitForFunction(()=>document.querySelectorAll(".category-buttons button").length===21);
+        assert.equal(await page.locator(".category-buttons button").count(),21);
+        assert.notEqual(await page.locator("#lat").inputValue(),"");
+        assert.equal(await page.evaluate(()=>sessionStorage.getItem("cw60-selected-public-point")),null);
+        assert.equal(new URL(page.url()).search,"");
+        await page.goto(base);
+        await page.waitForFunction(()=>document.querySelector("#page-map").getAttribute("aria-busy")==="false"&&document.querySelector("#map-loading").hidden);
+    }
     await page.locator('[data-page="data"]').click();
     assert.match(await page.locator("#page-data").textContent(), /Not published/);
     assert.equal(await page.locator("#photos, #new-report, #demo-map, #field").count(), 0);
