@@ -24,8 +24,13 @@ const world={ward,wardClipped:true,boundaryOnly:false,bounds:bbox,projection:pro
     f("building","building",{height:"24"},rect(80,80,100,100)),
     f("tree","tree",{height:"8"},{type:"Point",coordinates:project.toGeo([85,-85])})
 ]}};
-const map=await threeMap(document.getElementById("map"),world,()=>{},{sceneQuality:"balanced",onContextLost:()=>{window.failure=true;}});
-window.fixture={map,project};window.ready=true;
+window.createFixture=async overlap=>{
+    window.fixture?.map.dispose();
+    const rows=overlap?world.vectors.features:world.vectors.features.filter(f=>!["land","park","mangrove"].includes(f.id));
+    const map=await threeMap(document.getElementById("map"),{...world,vectors:{features:rows}},()=>{},{sceneQuality:"balanced",onContextLost:()=>{window.failure=true;}});
+    window.fixture={map,project};
+};
+await window.createFixture(true);window.ready=true;
 </script></body></html>`;
 try{
     for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -38,8 +43,11 @@ try{
     await page.goto(base+"rotation-fixture.html");await page.waitForFunction(()=>window.ready===true);
     const map=page.locator("#map");
     assert.ok(Number(await map.getAttribute("data-cover-trimmed"))>=2);
-    let baseline=null;
-    for(const angle of [0,30,47,52,59,90,120,150,180,210,240,270,300,330,359,0]){
+    const angles=[0,30,47,52,59,90,120,150,180,210,240,270,300,330,359,0];
+    const observations=[];
+    for(const overlap of [true,false]){
+        if(!overlap)await page.evaluate(()=>window.createFixture(false));
+        for(const [index,angle] of angles.entries()){
         const prev=Number(await map.getAttribute("data-render-frames"));
         await page.evaluate(a=>window.fixture.map.setView({centre:window.fixture.project.toGeo([0,0]),metresPerPixel:.25,bearing:a,elevation:40,is3d:true}),angle);
         await page.waitForFunction(v=>Number(document.querySelector("#map").dataset.renderFrames)>v,prev);
@@ -54,11 +62,14 @@ try{
         },image.toString("base64"));
         assert.ok(sample.median[2]>sample.median[0]+5,"Water must not be covered by competing land polygons");
         assert.ok(sample.spread.every(v=>v<=5),"Pixel patch has rotation-dependent stripes: "+JSON.stringify(sample));
-        if(!baseline)baseline=sample.median;
-        else assert.ok(sample.median.every((v,i)=>Math.abs(v-baseline[i])<=6),"Colour changed while rotating: "+angle);
+        if(overlap)observations.push(sample.median);
+        else assert.ok(sample.median.every((v,i)=>Math.abs(v-observations[index][i])<=3),
+            "Competing cover changed reference water colour at "+angle+": "+JSON.stringify({sample:sample.median,reference:observations[index]}));
         assert.ok(Number(await map.getAttribute("data-depth-range"))<2500);
         assert.equal(await page.evaluate(()=>!!window.failure),false);
+        }
     }
+    assert.ok(observations[0].every((v,i)=>Math.abs(v-observations.at(-1)[i])<=3),"Full rotation did not return to original image");
     await page.evaluate(()=>window.fixture.map.setSceneQuality("enhanced"));
     await page.waitForFunction(()=>document.querySelector("#map").dataset.quality==="enhanced");
     assert.equal(await map.getAttribute("data-shadows"),"on");
@@ -68,5 +79,5 @@ try{
     assert.equal(await map.getAttribute("data-detail-level"),"coarse");
     await page.evaluate(()=>window.fixture.map.dispose());
     assert.deepEqual(errors,[]);
-    console.log("Rotation pixel regression: 16 headings (including 47, 52, 59), stable water/land colours, adaptive depth and quality switching passed.");
+    console.log("Rotation pixel regression: 16 headings (including 47, 52, 59), overlapping cover matches isolated water at every angle; adaptive depth and quality switching passed.");
 }finally{await browser?.close();server.kill();}
