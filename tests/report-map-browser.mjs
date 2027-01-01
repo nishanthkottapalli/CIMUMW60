@@ -116,6 +116,15 @@ try{
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
         assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
+        await page.locator("#report-scene-quality").selectOption("economy");
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.quality==="economy");
+        await page.locator("#report-scene-quality").selectOption("balanced");
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.quality==="balanced");
+        for(let i=1;i<=12;i++){
+            await page.locator("#map-rotate-right").click();
+            await page.waitForFunction(b=>Number(document.querySelector("#map").dataset.bearing)===b,(68+i*30)%360);
+            assert.ok(Number(await page.locator("#map").getAttribute("data-depth-range"))<50000);
+        }
         assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
         const scale=Number(await page.locator("#map-scale").getAttribute("data-resolution"));
         await page.locator("#map-zoom-in").click();

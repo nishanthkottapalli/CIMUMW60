@@ -219,7 +219,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function zoom(steps) {
-        homeFit=false;span = zoomSpan(span, steps, maximumSpan());
+        homeFit=false;needsInitialFit=false;span = zoomSpan(span, steps, maximumSpan());
         draw();
     }
 
@@ -279,7 +279,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function pan(dx, dy) {
-        homeFit=false;target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
+        homeFit=false;needsInitialFit=false;target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
         draw();
     }
 
@@ -371,7 +371,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener("wheel", event => {
         event.preventDefault();
-        homeFit=false;span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
+        homeFit=false;needsInitialFit=false;span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
         draw();
     }, { passive: false });
 
