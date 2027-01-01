@@ -417,7 +417,7 @@ function locateCase(row){
 function renderData() {
     const features = state.world?.vectors.features || [];
     const reviewed=state.world?.geographicRelease;
-    $("reviewed-geography").textContent=reviewed?"Reviewed assets · "+reviewed.assets.length+" · revision "+reviewed.revision:"No independently reviewed geographic release loaded.";
+    $("reviewed-geography").textContent=reviewed?"Reviewed assets · "+reviewed.assets.length+" · "+reviewed.retirements.length+" verified retirements · revision "+reviewed.revision:"No independently reviewed geographic release loaded.";
     $("geo-stats").replaceChildren();
     if (!features.length) {
         $("source-status").textContent = "Road and building geometry is not loaded.";

@@ -5,7 +5,7 @@ import {validateRelease,toLayerFiles,readRelease,mergeApprovedGeography,FILES,SC
 import {contextualWardWorld} from "../src/ward-display.mjs";
 import polygonClipping from "polygon-clipping";
 const asset={id:"W60-T-0001",layer:"tree",scope:"ward",geometry:{type:"Point",coordinates:[72.825,19.141]},attributes:{species:"Fixture species",height:7,diameter_crown:4,osm_ref:"node/123"},source:{id:"fixture-survey",kind:"survey",licence:"CC0-1.0",observed_on:"2026-12-01",accuracy_m:3,attribution:"Synthetic test fixture",reference:"Fixture register"},verification:"human-reviewed"};
-const release={schema:SCHEMA,state:"published",ward:"60",boundary_revision:BOUNDARY_REVISION,revision:4,generated_at:"2027-01-01T00:00:00Z",assets:[asset]};
+const release={schema:SCHEMA,state:"published",ward:"60",boundary_revision:BOUNDARY_REVISION,revision:4,generated_at:"2027-01-01T00:00:00Z",assets:[asset],retirements:[]};
 test("strict geographic allowlist excludes private and model material",()=>{
     assert.equal(validateRelease(release),release);
     for(const change of [
@@ -36,4 +36,13 @@ test("explicit OSM replacement and context-only assets preserve jurisdiction",()
     assert.equal(clipped.ward,ward);assert.equal(clipped.vectors.features.length,1);
     assert.equal(clipped.vectors.features[0].id,asset.id);
     assert.ok(clipped.contextFeatures.some(f=>f.id===context.id));
+});
+
+test("only explicit reviewed retirement suppresses linked OSM geometry",()=>{
+    const ward={type:"Feature",geometry:{type:"Polygon",coordinates:[[[72.82,19.13],[72.83,19.13],[72.83,19.15],[72.82,19.15],[72.82,19.13]]]}};
+    const world={ward,bounds:[72.82,19.13,72.83,19.15],vectors:{features:[{id:"node/123",geometry:asset.geometry,properties:{layer:"tree",tags:{natural:"tree"}}}]}};
+    assert.equal(mergeApprovedGeography(world,{...release,assets:[]}).vectors.features.length,1);
+    const retirement={id:asset.id,layer:"tree",osm_ref:"node/123",source:asset.source,verification:"human-reviewed"};
+    assert.equal(mergeApprovedGeography(world,{...release,assets:[],retirements:[retirement]}).vectors.features.length,0);
+    assert.throws(()=>validateRelease({...release,assets:[],retirements:[{...retirement,source:{...retirement.source,kind:"model"}}]}));
 });

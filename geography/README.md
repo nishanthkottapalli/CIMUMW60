@@ -22,3 +22,5 @@ Context-only assets never enlarge the reportable ward. The pinned approximate
 privately, not activated by a geographic release. A later coordinated boundary
 release requires official verification, redistribution rights and alignment
 of public and private intake validators.
+
+An explicitly human-reviewed retirement is exported as a tombstone; only a stable linked OSM object is suppressed. Missing assets are never inferred to be removed. Model-only predictions cannot enter the public release.
