@@ -79,9 +79,10 @@ function horizontal(kind,x,y,n){
         case "canopy":case "mangrove-canopy":{
             // Continuous canopy texture on mapped polygons only. This is
             // NOT a set of detected/estimated individual tree crowns.
-            const cluster=noise(x,y,7,116)*.55+noise(x,y,19,72)*.31+n*.14;
-            v=.57+.43*cluster;h=.35+.50*cluster;
-            return {rgb:[v*.94,v,v*.83],height:h};
+            const mangrove=kind==="mangrove-canopy";
+            const cluster=noise(x,y,mangrove?11:7,116)*.55+noise(x,y,mangrove?27:19,72)*.31+n*.14;
+            v=(mangrove?.50:.57)+(mangrove?.50:.43)*cluster;h=.35+.50*cluster;
+            return {rgb:[v*(mangrove?.85:.94),v,v*(mangrove?.79:.83)],height:h};
         }
         default:v=.9+.08*n;h=.5+.1*n;
     }
