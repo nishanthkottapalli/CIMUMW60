@@ -65,7 +65,9 @@ try {
     assert.equal(await page.locator("#photos, #demo-map, #new-report").count(), 0);
     const publication = await context.request.get(url + "data/publication.json");
     assert.ok(publication.ok());
-    assert.deepEqual((await publication.json()).observations, []);
+    const snapshot = await publication.json();
+    assert.equal(snapshot.schema,"cimumw60.evaluation-publication.v1");
+    assert.equal((await context.request.get(url+"report.html")).status(),200);
     assert.deepEqual(errors, []);
     console.log("Live Pages revision, real geometry, 3D zoom and empty civic publication verified.");
     await context.close();

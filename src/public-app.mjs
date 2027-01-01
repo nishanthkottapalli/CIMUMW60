@@ -9,6 +9,7 @@ import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, sna
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
 import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
 import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
+import { createPublicBoard } from "./public-board.mjs";
 
 const $ = id => document.getElementById(id);
 const state = {
@@ -25,7 +26,8 @@ const state = {
     onlineTiles: false,
     snapshot: null,
     needsBoundary: false,
-    loading: false
+    loading: false,
+    hotspots: []
 };
 const navigation = createMapNavigation(() => state.map);
 let toastTimer;
@@ -75,7 +77,8 @@ function renderLayers() {
     $("layer-list").replaceChildren();
     const available = new Set(state.world?.vectors.features.map(item => item.properties.layer));
     if (state.world?.ward) available.add("boundary");
-    for (const layer of LAYERS.filter(item => item.id !== "issues")) {
+    if (state.hotspots.length) available.add("issues");
+    for (const layer of LAYERS) {
         if (!available.has(layer.id)) continue;
         const row = node("label", undefined, "layer-item");
         const swatch = node("span", undefined, "swatch");
@@ -193,6 +196,7 @@ async function renderMap(preserveView = false) {
 
     state.map.setLayers(state.layers);
     state.map.setSelection(state.selection);
+    renderHotspotPins();
     $("engine").textContent = state.map.label;
     $("tile-credit").hidden = !state.world?.vectors.tileDerived;
     updateControls();
@@ -378,11 +382,47 @@ function searchPlaces() {
     if (!unique.size) results.append(node("p", "No named mapped feature matches this search.", "help"));
 }
 
+function focusHotspot(id) {
+    const hotspot = state.hotspots.find(item=>item.id===id);
+    if (!hotspot) return;
+    state.map?.focus(hotspot.location);
+    toast(hotspot.count+" open reviewed cases in this generalised cell. Exact pins are private.");
+}
+
+function renderHotspotPins() {
+    state.map?.setIssues(state.hotspots.map(item=>({
+        ...item,category:"HOTSPOT",label:item.count+" open cases"
+    })),focusHotspot);
+}
+
+function updateHotspots(items) {
+    state.hotspots=items;
+    $("hotspot-list").replaceChildren();
+    $("hotspot-state").textContent=items.length ?
+        "Reviewed hotspots · 80-metre cells · at least three distinct open cases" :
+        "No approved hotspot data published.";
+    for(const item of [...items].sort((a,b)=>b.count-a.count)){
+        const button=node("button",item.count+" open reviewed cases","hotspot-row");
+        button.type="button";button.dataset.hotspot=item.id;
+        button.onclick=()=>focusHotspot(item.id);
+        $("hotspot-list").append(button);
+    }
+    renderHotspotPins();renderLayers();
+}
+
 function openReport(category = null, tracking = false) {
     selectedCategory = category;
     $("reporting-title").textContent = tracking ? "Track a previous report" :
         category ? "Report · " + category.name : "Report a civic issue";
     const link = $("open-google-report");
+    if (!GOOGLE_WEBAPP_URL) {
+        const url = new URL("./report.html",location.href);
+        if (category) url.searchParams.set("category",category.id);
+        link.href=url.href;
+        link.textContent="Open evaluation form";
+        link.hidden=tracking;
+        $("intake-status").textContent=tracking?"Online tracking is not enabled. Contact the authorised coordinator using your private evaluation reference.":"Supervised evaluation. Reports are downloaded, not submitted online.";
+    }
     if (GOOGLE_WEBAPP_URL) {
         const url = new URL(GOOGLE_WEBAPP_URL);
         if (category) url.searchParams.set("category", category.id);
@@ -526,6 +566,9 @@ async function init() {
             console.warn("Offline cache:", error.message)
         );
     }
+    const publicBoard = createPublicBoard(updateHotspots);
+    // The board and map load independently; a missing snapshot never blocks GIS.
+    if (!GOOGLE_WEBAPP_URL) publicBoard.load();
     await loadMap();
 }
 

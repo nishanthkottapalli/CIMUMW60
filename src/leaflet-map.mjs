@@ -198,7 +198,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
                     radius: 7, color: "#ffffff", fillColor: markerColour(record.category),
                     weight: 2, fillOpacity: 1, bubblingMouseEvents: false
                 });
-                marker.bindTooltip(record.category);
+                marker.bindTooltip(record.label || record.category);
                 marker.on("click", () => { if (!disposed) openIssue(record.id); });
                 marker.addTo(issueGroup);
             }

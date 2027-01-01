@@ -1,7 +1,7 @@
 name: Civic application CI and Pages
 on:
   push:
-    branches: [main, v0.5.1-google-intake, v0.5.2-civic-interface]
+    branches: [main, v0.5.3-evaluation]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -61,6 +61,7 @@ jobs:
         run: node scripts/verify-pages.mjs
       - run: node tests/public-browser.mjs
       - run: node tests/google-browser.mjs
+      - run: node tests/evaluation-browser.mjs
       - name: Package read-only public map
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa

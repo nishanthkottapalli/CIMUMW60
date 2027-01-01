@@ -44,6 +44,7 @@
                     <section class="panel-section hotspot-section">
                         <h2>Worst spots</h2>
                         <p id="hotspot-state" class="muted">No approved hotspot data published.</p>
+                        <div id="hotspot-list"></div>
                         <p class="help">The community map shows only reviewed, generalised locations. Exact issue pins and evidence stay private.</p>
                         <button class="primary wide" data-open-page="civic">Report a problem</button>
                         <button class="text-button" data-open-page="board">View live board</button>
@@ -148,7 +149,7 @@
                     <button id="private-report" class="primary" type="button">Start a report</button>
                     <button id="track-report" class="secondary" type="button">Track a report</button>
                 </div>
-                <p class="help" id="report-availability">Online reporting is not yet configured.</p>
+                <p class="help" id="report-availability">Evaluation mode: create a private report package and share it with the authorised coordinator. No Google account or local installation is needed.</p>
             </div>
             <div class="content-toolbar">
                 <div><h2>What do you want to report?</h2><p class="muted">21 problems in three sections</p></div>
@@ -173,11 +174,20 @@
             <section class="empty-card">
                 <div>
                     <h2 id="board-heading">No observations published</h2>
-                    <p id="board-note">The live publication service is not yet configured. Counts and timings will appear only from approved real cases.</p>
+                    <p id="board-note">No reviewed evaluation cases have been published. Counts and timings will appear only from approved real cases.</p>
                     <a class="primary link-button" id="open-google-board" hidden rel="noopener noreferrer">Open current live board</a>
                 </div>
             </section>
-            <p class="board-privacy">Public: street or landmark, problem, responsible office and status. Private: exact location, notes, tracking codes and evidence.</p>
+            <div id="publication-cases" hidden>
+                <div class="board-filters">
+                    <label>Status<select id="board-filter"><option value="">All</option><option value="open">Unresolved</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+                    <label>Problem<select id="board-category"><option value="">All problems</option></select></label>
+                    <label>Office<select id="board-office"><option value="">All offices</option></select></label>
+                    <label>Search<input id="board-search" type="search" placeholder="Case or landmark"></label>
+                </div>
+                <div id="board-table"></div>
+            </div>
+            <p class="board-privacy">Public: reviewed street or landmark, problem, office and status. Hotspots use generalised 80-metre cells containing at least three distinct open cases. Private: exact locations, notes and evidence.</p>
         </section>
         <section id="page-data" class="page content-page" hidden>
             <div class="page-heading">
@@ -199,13 +209,13 @@
                 </section>
                 <section class="info-card">
                     <h2>Published civic information</h2>
-                    <p class="large-value">Not published</p>
-                    <p>No actual observations have been approved for this public site. No simulated reports, fabricated counts, hotspot claims or model predictions are displayed.</p>
-                    <p>Report genuine observations from this webapp when online intake is enabled. The private local application is reserved for the internal review team.</p>
+                    <p class="large-value" id="publication-data-state">Not published</p>
+                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published.</p>
+                    <p>For supervised evaluation, download the report package and transfer it privately to an authorised coordinator. The private local application is reserved for the internal team.</p>
                 </section>
                 <section class="info-card">
                     <h2>Privacy by design</h2>
-                    <p>The reporting form requires no account or contact details. Only a selected issue location, description and explicitly approved image derivative are submitted to a private intake service when configured. Place search operates locally.</p>
+                    <p>The reporting form requires no account or contact details. The evaluation form creates a private package of the selected location, description and explicitly approved derivative. No automatic upload occurs. A separately configured Google intake can receive future production reports. Place search operates locally.</p>
                     <p>Public geography is retrieved from named map sources. Enabling street tiles sends the visible map extent to OpenStreetMap. Local reporting uses downloaded vectors without live tiles.</p>
                 </section>
                 <section class="info-card">
@@ -222,16 +232,16 @@
             <h2 id="reporting-title">Report a civic issue</h2>
             <button id="close-reporting" aria-label="Close">×</button>
         </div>
-        <p id="intake-status" role="status">Online reporting is not yet configured.</p>
+        <p id="intake-status" role="status">Supervised evaluation. Reports are downloaded, not submitted online.</p>
         <p>Report anonymously from any browser. No account or installation required. The reporting page handles photo redaction, issue location and private tracking.</p>
-        <a class="primary link-button" id="open-google-report" hidden rel="noopener noreferrer">Open reporting form</a>
+        <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer">Open reporting form</a>
         <p class="help">Your submission stays private until the review team clears it. Do not include identifying information or use this service for emergencies.</p>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.5.2 · Civic reporting · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.5.3 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

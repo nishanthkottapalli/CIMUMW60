@@ -20,7 +20,7 @@ export const LAYERS = [
     { id: "water", label: "Water", colour: COLOURS.water },
     { id: "barrier", label: "Barriers", colour: COLOURS.barrier },
     { id: "poi", label: "Mapped places", colour: COLOURS.poi },
-    { id: "issues", label: "Civic observations", colour: "#c77b36" }
+    { id: "issues", label: "Reviewed hotspots", colour: "#c77b36" }
 ];
 
 export const defaultLayers = () => Object.fromEntries(LAYERS.map(item => [item.id, true]));
@@ -33,5 +33,5 @@ export function featureName(feature) {
 }
 
 export const markerColour = category =>
-    category.startsWith("S") ? "#ca8530" :
+    category === "HOTSPOT" ? "#c3362d" : category.startsWith("S") ? "#ca8530" :
         category.startsWith("R") ? "#3178b8" : "#238763";

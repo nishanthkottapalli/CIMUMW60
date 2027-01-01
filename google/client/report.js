@@ -1,17 +1,25 @@
-/* Anonymous browser; Google HTML Service supplies google.script.run. */
+/* Anonymous reporting UI; transport selected by the generated host page. */
 (() => {
     const $ = id => document.getElementById(id);
     let config = null, category = null, pending = null, busy = false;
     let bitmap = null, crop = null, masks = [], first = null, tool = "mask";
     let preview = null, previewURL = null, editVersion = 0;
-    let map = null, marker = null, boundaryLayer = null, street = null;
+    let map = null, marker = null, boundaryLayer = null, street = null, wardFeature = null;
     let requestedCategory = null;
+    const evaluation = typeof EVALUATION_TRANSPORT !== "undefined" && EVALUATION_TRANSPORT;
     const statusLabels = {
-        received:"Received — awaiting human review",under_review:"Under review",
+        exported:"Package downloaded — not submitted",received:"Received — awaiting human review",under_review:"Under review",
         recorded:"Recorded by the team",not_actionable:"Closed without recording",closed:"Review closed"
     };
 
-    function rpc(method, value) {
+    async function rpc(method, value) {
+        if (evaluation) {
+            if (method === "getConfig") return {
+                accepting: true, categories: EVALUATION_CATEGORIES, max_image_bytes: 1024 * 1024
+            };
+            if (method === "submitReport") return saveEvaluationPackage(value);
+            throw Error("Online tracking is not available in supervised evaluation.");
+        }
         return new Promise((resolve,reject) => {
             const timer = setTimeout(() => reject(Error("Connection not confirmed. Retry with the same tracking reference.")), 25000);
             const runner = google.script.run.withSuccessHandler(result => {
@@ -31,7 +39,7 @@
     function sync() {
         $("report-fields").disabled = busy || !!pending || !config?.accepting;
         $("send").disabled = busy || !config?.accepting;
-        $("send").textContent = pending ? "Retry same submission" : "Send anonymously";
+        $("send").textContent = evaluation ? "Download report package" : pending ? "Retry same submission" : "Send anonymously";
         $("clear-report").disabled = busy;
     }
     function clearPreview() {
@@ -65,6 +73,10 @@
             ? "Optional photograph of the condition. Crop and mask identifying details."
             : "Location and description only. Do not photograph people or confront anyone.";
         if (!item.media) removePhoto();
+        if (evaluation) {
+            $("training-choice").hidden = !item.media;
+            if (!item.media) $("training-permission").checked = false;
+        }
         $("photo-placeholder").hidden = !item.media || !!bitmap;
         $("extra-fields").replaceChildren();
         for (const field of item.fields) {
@@ -112,6 +124,11 @@
     }
 
     async function publicBoundary() {
+        if (evaluation) {
+            const {loadPublishedBoundary} = await import("./src/public-geography.mjs");
+            const {extractWard} = await import("./src/geography.mjs");
+            return extractWard(await loadPublishedBoundary({offlineOnly:!navigator.onLine}));
+        }
         const rev = "e7867df1451d09351d4f2d870fe1603e17ca41d4";
         const tail = "/data/boundaries/mumbai_electoral_2025_pdf/wards.geojson";
         const sources = [
@@ -138,15 +155,51 @@
             map.on("click",event => {if (!busy && !pending) setLocation(event.latlng.lat,event.latlng.lng);});
             try {
                 const boundary = await publicBoundary();
+                wardFeature = boundary;
                 boundaryLayer = L.geoJSON(boundary,{interactive:false,style:{color:"#087d79",weight:3,fillOpacity:.05}}).addTo(map);
                 map.fitBounds(boundaryLayer.getBounds(),{padding:[15,15]});
                 $("map-status").textContent = "Approximate October 2025 electoral outline.";
+                if(evaluation) {
+                    try {
+                        const geo=await import("./src/public-geography.mjs");
+                        const snapshot=await geo.loadPublishedSnapshot({offlineOnly:!navigator.onLine});
+                        const world=geo.snapshotWorld(snapshot,{type:"FeatureCollection",features:[boundary]});
+                        const features=world.vectors.features.filter(item=>["building","road","footpath","water","landuse"].includes(item.properties.layer));
+                        L.geoJSON(features,{interactive:false,style:feature=>({color:feature.properties.layer==="road"?"#777":"#aaa",weight:feature.properties.layer==="road"?2:1,fillOpacity:.32})}).addTo(map).bringToBack();
+                        boundaryLayer.bringToFront();
+                        map.attributionControl.addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
+                        $("map-status").textContent="Real OSM streets and buildings · approximate 2025 ward outline.";
+                    }catch{}
+                }
             } catch {
                 $("map-status").textContent = "Outline unavailable. Use street tiles or enter coordinates. The server still validates ward membership.";
             }
         } catch {
             $("map-status").textContent = "Map unavailable. Enter the issue's coordinates manually.";
         }
+    }
+
+    function withinWard(point) {
+        if (!wardFeature) return false;
+        const polygons = wardFeature.geometry.type === "Polygon" ?
+            [wardFeature.geometry.coordinates] : wardFeature.geometry.coordinates;
+        function membership(ring) {
+            let inside = false;
+            const [x,y] = point;
+            for (let i=1;i<ring.length;i++) {
+                const [ax,ay]=ring[i-1], [bx,by]=ring[i], dx=bx-ax, dy=by-ay;
+                const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));
+                if(Math.hypot(x-ax-t*dx,y-ay-t*dy)<1e-10)return "boundary";
+                if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+            }
+            return inside?"inside":"outside";
+        }
+        return polygons.some(polygon=>{
+            const outer=membership(polygon[0]);
+            if(outer==="boundary")return true;
+            const holes=polygon.slice(1).map(membership);
+            return outer==="inside"&&(holes.includes("boundary")||!holes.includes("inside"));
+        });
     }
 
     async function connect() {
@@ -161,7 +214,8 @@
                 const match = config.categories.find(item => item.id === requestedCategory);
                 if (match) selectCategory(match);
             }
-            $("service-status").textContent = config.accepting ?
+            $("service-status").textContent = evaluation ?
+                "Supervised evaluation · download a report and share it privately with an authorised coordinator." : config.accepting ?
                 "Anonymous reporting is open." : "Reporting is temporarily closed.";
         } catch(error) {$("service-status").textContent = error.message;}
         sync();
@@ -206,6 +260,8 @@
                 if(!category)throw Error("Choose an issue category.");
                 if(!$("lat").value || !$("lon").value)throw Error("Choose the issue location.");
                 if(!$("privacy").checked)throw Error("Confirm the privacy notice.");
+                if(evaluation&&!$("evaluation-consent").checked)throw Error("Confirm evaluation storage.");
+                if(evaluation && !withinWard([Number($("lon").value),Number($("lat").value)])) throw Error("Choose a location in the loaded Ward 60 area. Reload the boundary if needed.");
                 let image=null;
                 if(bitmap){
                     if(!category.media||!preview||!$("image-approved").checked)throw Error("Approve the redacted preview, or remove the image.");
@@ -217,8 +273,8 @@
                     category:category.id,location:[Number($("lon").value),Number($("lat").value)],
                     observed_at:new Date($("observed").value).toISOString(),condition:$("condition").value,
                     note:$("note").value.trim(),fields,image,privacy_confirmed:true};
-                $("receipt-code").value=pending.report_id+"."+pending.receipt_secret;
-                $("receipt-status").textContent="Not yet confirmed. Keep this code if the connection fails.";
+                $("receipt-code").value=evaluation?pending.report_id:pending.report_id+"."+pending.receipt_secret;
+                $("receipt-status").textContent=evaluation?"Package not yet downloaded.":"Not yet confirmed. Keep this code if the connection fails.";
                 $("receipt").hidden=false;
             }
             const result=await rpc("submitReport",pending);
@@ -228,13 +284,13 @@
             pending=null;removePhoto();HTMLFormElement.prototype.reset.call($("report-form"));category=null;renderCategories();timeNow();
             $("extra-fields").replaceChildren();$("category-selection").textContent="Choose an issue";
             $("photo-controls").hidden=true;
-            say("Report received. Keep the private tracking code.");
+            say(evaluation?"Report package downloaded. Share it privately with the authorised evaluation coordinator. Nothing was submitted online.":"Report received. Keep the private tracking code.");
         }catch(error){say(error.message);}
         finally{busy=false;sync();}
     }
     $("report-form").onsubmit=send;
     $("clear-report").onclick=reset;
-    $("retry-config").onclick=connect;
+    $("retry-config").onclick=()=>{ if(evaluation&&!wardFeature){if(map){map.remove();map=null;marker=null;boundaryLayer=null;}initMap();}connect(); };
     $("lookup-form").onsubmit=async event=>{
         event.preventDefault();
         const match=$("lookup-code").value.trim().match(/^([a-f0-9-]{36})\.([a-f0-9]{64})$/);
@@ -243,7 +299,7 @@
         try{const result=await rpc("getReceipt",{report_id:match[1],receipt_secret:match[2]});$("lookup-result").textContent=statusLabels[result.status]||"Unknown status";}
         catch(error){$("lookup-result").textContent=error.message;}
     };
-    $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say("Tracking code copied.");}catch{$("receipt-code").select();}};
+    $("copy-code").onclick=async()=>{try{await navigator.clipboard.writeText($("receipt-code").value);say(evaluation?"Report reference copied.":"Tracking code copied.");}catch{$("receipt-code").select();}};
     $("locate").onclick=()=>{
         if(!navigator.geolocation){say("Location access unavailable. Select the map point manually.");return;}
         navigator.geolocation.getCurrentPosition(position=>{setLocation(position.coords.latitude,position.coords.longitude);map?.setView([position.coords.latitude,position.coords.longitude],18);},()=>say("GPS unavailable. Select the map point manually."),{enableHighAccuracy:true,timeout:10000,maximumAge:0});
@@ -290,7 +346,10 @@
     };
     timeNow();$("photo-controls").hidden=true;initMap();
     // Only non-sensitive category/track preferences are accepted from the URL.
-    if (google.script.url?.getLocation) {
+    if (evaluation) {
+        const params = new URLSearchParams(location.search);
+        requestedCategory = /^[SRE]\d{2}$/.test(params.get("category") || "") ? params.get("category") : null;
+    } else if (google.script.url?.getLocation) {
         google.script.url.getLocation(location => {
             const params = location.parameter || {};
             requestedCategory = /^[SRE]\d{2}$/.test(params.category || "") ? params.category : null;
