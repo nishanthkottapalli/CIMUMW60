@@ -23,34 +23,19 @@
             <span class="brand-mark">60<span>.</span></span>
             <span class="brand-wordmark">CIMUMW60 <small>Civic Intelligence · Mumbai Ward 60</small></span>
         </a>
-        <nav class="main-nav" aria-label="Main navigation">
-            <button data-page="civic">Report</button>
-            <button data-page="board">Live board</button>
-            <button data-page="map" aria-current="page">Map</button>
-        </nav>
+        <div class="workspace-actions">
+            <button id="track-report" class="text-button" type="button">Track report</button>
+            <a id="private-report" class="primary link-button report-cta" href="./report.html">+ Report a problem</a>
+        </div>
     </header>
     <main id="main">
         <section id="page-map" class="page">
-            <div class="page-heading">
-                <div>
-                    <div class="eyebrow">Mumbai / Electoral ward 60</div>
-                    <h1>Ward 60 map</h1>
-                    
-                </div>
-                <span class="public-label"><span aria-hidden="true" class="status-dot"></span> Public map</span>
-            </div>
-            <div class="explorer">
-                <aside class="explore-panel" aria-label="Civic hotspots and map tools">
-                    <section class="panel-section hotspot-section">
-                        <h2>Worst spots</h2>
-                        <p id="hotspot-state" class="muted">No approved hotspot data published.</p>
-                        <div id="hotspot-list"></div>
-                        <p class="help">Reviewed hotspots only.</p>
-                        <button class="primary wide" data-open-page="civic">Report a problem</button>
-                        <button class="text-button" data-open-page="board">View live board</button>
-                    </section>
-                    <div class="panel-section search-section">
-                        <h2>Find a place</h2>
+            <h1 class="workspace-title">Ward 60</h1>
+            <div class="civic-workspace">
+                <div class="map-card">
+                    <div class="map-toolbar">
+                    <div class="map-search-wrap search-section">
+                        
                         <label class="search-field" for="place-search">
                             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
                             <input type="search" id="place-search" placeholder="Search streets or places" autocomplete="off" maxlength="120">
@@ -58,40 +43,23 @@
                         <p class="help" id="place-search-hint" hidden>Local map search.</p>
                         <div id="place-results" class="search-results" aria-live="polite"></div>
                     </div>
-                    <div class="panel-section selection-section">
-                        <div class="small-heading">
-                            <h2>Selected location</h2>
-                            <button class="text-button" id="clear-selection" hidden>Clear</button>
-                        </div>
-                        <div id="selection-info">
-                            <div class="selection-empty">
-                                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                                <p>Select a road, building or point on the map to inspect it.</p>
-                            </div>
-                        </div>
-                        <div class="selection-actions" id="selection-actions" hidden>
-                            <button id="zoom-selected">Centre map</button>
-                            <button id="copy-coordinates">Copy coordinates</button>
-                        </div>
-                    </div>
-                    <details class="panel-section layers-section">
-                        <summary>Map layers <span class="muted">Visibility</span></summary>
-                        <div id="layer-list" class="layer-list"></div>
-                        <button class="text-button" id="restore-layers">Reset layers</button>
-                    </details>
-                </aside>
-                <div class="map-card">
-                    <div class="map-toolbar">
+
                         <div class="segmented" role="group" aria-label="Map view">
                             <button id="mode3d" aria-pressed="false" disabled>3D</button>
                             <button id="mode2d" aria-pressed="true">2D</button>
                         </div>
                         <div class="map-toolbar-status" id="map-toolbar-status">Preparing map</div>
-                        <button id="map-search-shortcut" class="quiet-button mobile-shortcut" type="button">Search</button>
-                        <button id="map-layer-shortcut" class="quiet-button mobile-shortcut" type="button">Layers</button>
+                        
+                        <button id="map-layer-shortcut" class="quiet-button" type="button" aria-expanded="false" aria-controls="map-layers">Layers</button>
                         <button id="load-vectors" class="quiet-button" type="button" hidden>Retry map data</button>
                     </div>
                     <div class="map-stage">
+                    <details id="map-layers" class="panel-section layers-section map-layer-overlay">
+                        <summary>Map layers <span class="muted">Visibility</span></summary>
+                        <div id="layer-list" class="layer-list"></div>
+                        <button class="text-button" id="restore-layers">Reset layers</button>
+                    </details>
+
                         <div id="map" aria-label="Interactive geographic map"></div>
                         <div class="map-navigation" aria-label="Map navigation">
                             <div class="map-button-stack">
@@ -116,6 +84,23 @@
                             <span id="tile-credit" hidden> · OpenFreeMap / OpenMapTiles</span>
                         </div>
                     </div>
+                    <div id="map-inspection" class="map-inspection" hidden>                    <div class="selection-section">
+                        <div class="small-heading">
+                            <h2>Selected location</h2>
+                            <button class="text-button" id="clear-selection" hidden>Clear</button>
+                        </div>
+                        <div id="selection-info">
+                            <div class="selection-empty">
+                                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                                <p>Select a road, building or point on the map to inspect it.</p>
+                            </div>
+                        </div>
+                        <div class="selection-actions" id="selection-actions" hidden>
+                            <button id="zoom-selected">Centre map</button>
+                            <button id="copy-coordinates">Copy coordinates</button>
+                        </div>
+                    </div>
+</div>
                     <div class="map-selection-summary" id="map-selection-summary" hidden>
                         <div>
                             <strong id="map-selection-name"></strong>
@@ -127,47 +112,25 @@
                     <div class="map-bottom">
                         <div>
                             <p id="geo-label">Loading the published 2025 electoral boundary</p>
-                            <p class="muted" id="map-gesture">Drag · Pinch · Rotate</p>
+                            <p class="muted" id="map-gesture" hidden>Drag · Pinch · Rotate</p>
                             <p class="muted">Cyan boundary · muted nearby context</p>
                         </div>
                         <span class="engine-label" id="engine"></span>
                     </div>
                 </div>
-            </div>
-        </section>
-        <section id="page-civic" class="page content-page" hidden>
-            <div class="report-intro">
-                <h1>Report an issue</h1>
-                <div class="report-intro-actions">
-                    <button id="private-report" class="primary" type="button">Start a report</button>
-                    <button id="track-report" class="secondary" type="button">Track a report</button>
-                </div>
-                <p class="help" id="report-availability">Evaluation · download and share privately.</p>
-            </div>
-            <div class="content-toolbar">
-                <h2>Choose an issue</h2>
-                <input type="search" id="category-search" placeholder="Find an issue category" aria-label="Search issue categories" autocomplete="off">
-            </div>
-            <div id="category-groups" class="category-groups"></div>
-        </section>
-        <section id="page-board" class="page content-page" hidden>
-            <div class="page-heading">
-                <div>
-                    <p class="eyebrow">CIMUMW60 · Public accountability</p>
-                    <h1>Live board</h1>
-                    <p>Track reviewed complaints from reporting through verified resolution.</p>
-                </div>
-            </div>
+
+        <section id="page-board" class="workspace-board" aria-labelledby="live-title">
+            <div class="board-header"><h2 id="live-title">Live board</h2><button id="refresh-board" class="text-button" type="button" title="Refresh approved cases">Refresh</button></div>
             <div class="board-metrics" aria-label="Published case metrics">
                 <div><strong>—</strong><span>Reported</span></div>
                 <div><strong>—</strong><span>Unresolved</span></div>
                 <div><strong>—</strong><span>Resolved</span></div>
-                <div><strong>—</strong><span>Typical time to fix</span></div>
+                <div><strong>—</strong><span>Median fix</span></div>
             </div>
             <section class="empty-card">
                 <div>
-                    <h2 id="board-heading">No observations published</h2>
-                    <p id="board-note">No reviewed evaluation cases have been published. Counts and timings will appear only from approved real cases.</p>
+                    <h3 id="board-heading">No observations published</h3>
+                    <p id="board-note">No reviewed cases yet.</p>
                     <a class="primary link-button" id="open-google-board" hidden rel="noopener noreferrer">Open current live board</a>
                 </div>
             </section>
@@ -180,13 +143,16 @@
                 </div>
                 <div id="board-table"></div>
             </div>
-            <p class="board-privacy">Public: reviewed street or landmark, problem, office and status. Hotspots use generalised 80-metre cells containing at least three distinct open cases. Private: exact locations, notes and evidence.</p>
+
+        </section>
+
+            </div>
         </section>
         <section id="page-data" class="page content-page" hidden>
             <div class="page-heading">
                 <div>
                     <div class="eyebrow">Civic intelligence / Transparency</div>
-                    <h1>Data &amp; privacy</h1>
+                    <h1>Data &amp; privacy</h1><button class="text-button" data-page="map" type="button">Back to Ward 60</button>
                     <p>Know where the map comes from and how civic evidence is handled.</p>
                 </div>
             </div>
@@ -196,6 +162,7 @@
                     <p class="muted" id="source-status">Map data is being prepared.</p>
                     <div class="geo-stats" id="geo-stats"></div>
                     <p class="muted" id="source-date">No geographic snapshot loaded.</p>
+                    <p id="reviewed-geography">No independently reviewed geographic release loaded.</p>
                     <p>Bright geometry is within the approximate Ward 60 boundary; muted roads and places outside are orientation context only. Mapped trees are not a census.</p>
                     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap · ODbL licence</a>
                     <a href="https://github.com/in-rolls/mumbai-ward-shp/tree/e7867df1451d09351d4f2d870fe1603e17ca41d4/data/boundaries/mumbai_electoral_2025_pdf" target="_blank" rel="noopener noreferrer">2025 electoral boundary source</a>
@@ -203,7 +170,7 @@
                 <section class="info-card">
                     <h2>Published civic information</h2>
                     <p class="large-value" id="publication-data-state">Not published</p>
-                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published.</p>
+                    <p>Only explicitly reviewed, sanitised evaluation cases are displayed. Synthetic cases and private evidence are never published. Map hotspots are generalised 80-metre cells with at least three distinct open cases. Filters never disaggregate these cells.</p>
                     <p>For supervised evaluation, download the report package and transfer it privately to an authorised coordinator. The private local application is reserved for the internal team.</p>
                 </section>
                 <section class="info-card">
@@ -214,7 +181,7 @@
                 <section class="info-card">
                     <h2>Boundary &amp; accuracy</h2>
                     <p>The 3 October 2025 electoral polygon is a community-digitised approximation, not a surveyed legal boundary. Map data may be incomplete. Building heights are mapped values or estimates.</p>
-                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey.</p>
+                    <p>3D geometry represents public infrastructure for exploration, not a photorealistic or engineering-accurate survey. Boundary activation requires official reconciliation, source rights and coordinated validator updates.</p>
                     <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Application source &amp; documentation</a>
                 </section>
             </div>
@@ -222,19 +189,19 @@
     </main>
     <dialog id="reporting-guide" aria-labelledby="reporting-title">
         <div class="dialog-heading">
-            <h2 id="reporting-title">Report a civic issue</h2>
+            <h2 id="reporting-title">Track report</h2>
             <button id="close-reporting" aria-label="Close">×</button>
         </div>
-        <p id="intake-status" role="status">Supervised evaluation. Reports are downloaded, not submitted online.</p>
+        <p id="intake-status" role="status">Use your private evaluation reference with the authorised coordinator.</p>
         
-        <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer">Open reporting form</a>
+        <a class="primary link-button" id="open-google-report" href="./report.html" rel="noopener noreferrer" hidden>Open tracking form</a>
         <p class="help">No identifying information. Not for emergencies.</p>
     </dialog>
     <p id="toast" role="status" class="toast" hidden></p>
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.5.7 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.6.1 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

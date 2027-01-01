@@ -4,13 +4,14 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { SOURCE_REVISION, publishedBoundary } from "../src/public-geography.mjs";
 import { validatePublication } from "../src/publication.mjs";
+import {FILES,readRelease,validateRelease} from "../src/geographic-release.mjs";
 
 const allowed = new Set([
     ".nojekyll", "index.html", "report.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs",
     "src/ward-display.mjs", "src/three-map.mjs", "src/map-camera.mjs", "src/map-style.mjs",
-    "src/map-navigation.mjs", "src/geography.mjs", "src/public-geography.mjs",
+    "src/map-navigation.mjs", "src/geography.mjs", "src/geographic-release.mjs", "src/public-geography.mjs",
     "src/taxonomy.mjs", "src/category-guide.mjs", "src/validation.mjs", "src/publication.mjs", "src/public-board.mjs",
     "manifest.webmanifest", "assets/icon.svg", "assets/category-icons.svg",
     "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.esm.js",
@@ -20,7 +21,8 @@ const allowed = new Set([
     "vendor/three/three.module.js", "vendor/three/three.core.js", "vendor/three/LICENSE",
     "vendor/polygon-clipping/polygon-clipping.umd.min.js", "vendor/polygon-clipping/LICENSE",
     "data/ward60-boundary.json", "data/publication.json", "data/public-geography/osm.json",
-    "data/public-geography/manifest.json"
+    "data/public-geography/manifest.json",
+    ...["manifest.json",...Object.values(FILES)].map(f=>"data/geography/ward60/"+f)
 ]);
 
 async function walk(directory) {
@@ -33,6 +35,9 @@ async function walk(directory) {
 }
 
 await walk("_site");
+const reviewed=await readRelease(async url=>new Response(await fs.readFile(url)),new URL("../_site/data/geography/ward60/",import.meta.url));
+const sourceRelease=validateRelease(JSON.parse(await fs.readFile("geography/current.json","utf8")));
+assert.deepEqual({...reviewed,assets:reviewed.assets.slice().sort((a,b)=>a.id.localeCompare(b.id))},{...sourceRelease,assets:sourceRelease.assets.slice().sort((a,b)=>a.id.localeCompare(b.id))});
 const publication = JSON.parse(await fs.readFile("_site/data/publication.json", "utf8"));
 validatePublication(publication);
 assert.deepEqual(publication,JSON.parse(await fs.readFile("publication/current.json","utf8")));

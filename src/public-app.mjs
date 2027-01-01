@@ -4,12 +4,12 @@
  */
 import { leafletMap, threeMap } from "./maps.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
+import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
 import { createMapNavigation } from "./map-navigation.mjs";
 import { LAYERS, defaultLayers, featureName, featureSearchText, treeDimensions } from "./map-style.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, loadPublishedVectors, snapshotWorld, boundaryWorld, VINTAGE } from "./public-geography.mjs";
 import { world as buildWorld, membership, points, bounds, height } from "./geography.mjs";
-import { TAXONOMY, TEXT_ONLY } from "./taxonomy.mjs";
-import { CATEGORY_HELP } from "./category-guide.mjs";
+
 import { GOOGLE_WEBAPP_URL } from "./intake-config.mjs";
 import { createPublicBoard } from "./public-board.mjs";
 
@@ -32,7 +32,7 @@ const state = {
 };
 const navigation = createMapNavigation(() => state.map);
 let toastTimer;
-let selectedCategory = null;
+
 
 
 function node(tag, text, className) {
@@ -56,7 +56,7 @@ function status(text, loading = false) {
 }
 
 function showPage(page) {
-    if (!["map", "civic", "board", "data"].includes(page)) page = "map";
+    if (!["map", "data"].includes(page)) page = "map";
     state.page = page;
     document.querySelectorAll(".page").forEach(element => {
         element.hidden = element.id !== "page-" + page;
@@ -104,6 +104,7 @@ function renderLayers() {
 function clearSelection() {
     state.selection = null;
     state.selectedFeature = null;
+    $("map-inspection").hidden=true;
     state.map?.setSelection(null);
     $("selection-info").replaceChildren(
         node("p", "Select a road, building or point on the map to inspect it.", "selection-empty")
@@ -130,6 +131,7 @@ function selectPoint(point, feature) {
     if (feature) {
         const layer = LAYERS.find(item => item.id === feature.properties.layer);
         if (layer) detail.append(node("p", layer.label));
+        if(feature.properties.reviewed){const source=feature.properties.source;detail.append(node("p","Human-reviewed · "+source.kind+" · "+source.observed_on+(source.accuracy_m===null?"":" · "+source.accuracy_m+" m accuracy")),node("p",source.attribution+" · "+source.reference+" · "+source.licence));}
         if (feature.properties.layer === "tree" && feature.geometry.type === "Point") {
             const tree=treeDimensions(feature.properties.tags);detail.append(node("p",tree.height+" m height · "+tree.source));
         }
@@ -147,6 +149,7 @@ function selectPoint(point, feature) {
     $("map-selection-location").textContent = point[1].toFixed(5) + ", " + point[0].toFixed(5) +
         (inside === "inside" ? " · within ward" : inside === "outside" ? " · outside ward" : "");
     $("map-selection-summary").hidden = false;
+    $("map-inspection").hidden=true;
 }
 
 function updateControls() {
@@ -234,9 +237,10 @@ async function loadMap() {
         status("Loading real roads and buildings", true);
 
         // Load both sources concurrently but never render an unclipped extract.
-        const [boundary,snapshot]=await Promise.all([
+        const [boundary,snapshot,release]=await Promise.all([
             state.boundary ? Promise.resolve(state.boundary) : loadPublishedBoundary({offlineOnly}).catch(()=>null),
-            loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;})
+            loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;}),
+            readRelease().catch(()=>null)
         ]);
         state.boundary=boundary;
         state.snapshot=snapshot;
@@ -246,8 +250,8 @@ async function loadMap() {
         if(boundary){
             try{
                 const raw=snapshot?snapshotWorld(snapshot,boundary):buildWorld(await loadPublishedVectors(boundary,{offlineOnly}));
-                state.world=await wardDisplayWorld(raw);
-            }catch(error){console.warn("Ward display:",error.message);}
+                state.world=await wardDisplayWorld(mergeApprovedGeography(raw,release));
+            }catch(error){console.warn("Ward display:",error.message);if(release?.state==="published")state.world=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));}
         }
         if(state.selection&&!insideDisplayWard(state.world,state.selection))clearSelection();
         state.mode="2d";
@@ -366,77 +370,54 @@ function renderHotspotPins() {
 
 function updateHotspots(items) {
     state.hotspots=items;
-    $("hotspot-list").replaceChildren();
-    $("hotspot-state").textContent=items.length ?
-        "Reviewed hotspots · 80-metre cells · at least three distinct open cases" :
-        "No approved hotspot data published.";
-    for(const item of [...items].sort((a,b)=>b.count-a.count)){
-        const button=node("button",item.count+" open reviewed cases","hotspot-row");
-        button.type="button";button.dataset.hotspot=item.id;
-        button.onclick=()=>focusHotspot(item.id);
-        $("hotspot-list").append(button);
-    }
     renderHotspotPins();renderLayers();
 }
 
-function openReport(category = null, tracking = false) {
-    selectedCategory = category;
-    $("reporting-title").textContent = tracking ? "Track a previous report" :
-        category ? "Report · " + category.name : "Report a civic issue";
-    const link = $("open-google-report");
-    if (!GOOGLE_WEBAPP_URL) {
-        const url = new URL("./report.html",location.href);
-        if (category) url.searchParams.set("category",category.id);
-        link.href=url.href;
-        link.textContent="Open evaluation form";
-        link.hidden=tracking;
-        $("intake-status").textContent=tracking?"Online tracking is not enabled. Contact the authorised coordinator using your private evaluation reference.":"Supervised evaluation. Reports are downloaded, not submitted online.";
+function reportURL(tracking=false){
+    const url=new URL(GOOGLE_WEBAPP_URL||"./report.html",location.href);
+    if(tracking&&GOOGLE_WEBAPP_URL)url.searchParams.set("view","track");
+    return url;
+}
+function openReport(event){
+    if(event)event.preventDefault();
+    // One-use same-tab handoff of a selected public map point. Never a URL
+    // parameter; the form independently checks membership and asks for consent.
+    if(!GOOGLE_WEBAPP_URL){
+        try{
+            sessionStorage.removeItem("cw60-selected-public-point");
+            if(insideDisplayWard(state.world,state.selection))
+                sessionStorage.setItem("cw60-selected-public-point",JSON.stringify({point:state.selection,at:Date.now()}));
+        }catch{}
     }
-    if (GOOGLE_WEBAPP_URL) {
-        const url = new URL(GOOGLE_WEBAPP_URL);
-        if (category) url.searchParams.set("category", category.id);
-        if (tracking) url.searchParams.set("view", "track");
-        link.href = url.href;
-        link.textContent = tracking ? "Open tracking form" : "Open reporting form";
-        link.hidden = false;
-    }
+    location.assign(reportURL().href);
+}
+function openTracking(){
+    if(GOOGLE_WEBAPP_URL){location.assign(reportURL(true).href);return;}
+    $("open-google-report").hidden=true;
     $("reporting-guide").showModal();
 }
-
-function renderCategories() {
-    const query = $("category-search").value.trim().toLowerCase();
-    const target = $("category-groups");
-    target.replaceChildren();
-    const groups = [...new Set(TAXONOMY.map(item => item.group))];
-    for (const group of groups) {
-        const matches = TAXONOMY.filter(item => item.group === group &&
-            (item.name + " " + item.id + " " + CATEGORY_HELP[item.id]).toLowerCase().includes(query));
-        if (!matches.length) continue;
-        const section = node("section", undefined, "category-group");
-        section.append(node("h2", group));
-        for (const category of matches) {
-            const article = node("button", undefined, "category-item");
-            article.type = "button";
-            article.dataset.category = category.id;
-            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-            icon.setAttribute("viewBox", "0 0 48 48");
-            icon.setAttribute("aria-hidden", "true");
-            icon.setAttribute("class", "category-icon");
-            const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-            use.setAttribute("href", "./assets/category-icons.svg#" + category.id);
-            icon.append(use);
-            article.title = CATEGORY_HELP[category.id];
-            article.append(icon, node("strong", category.name));
-            article.onclick = () => openReport(category);
-            section.append(article);
-        }
-        target.append(section);
-    }
-    if (!target.children.length) target.append(node("p", "No matching issue categories.", "muted"));
+function publicLandmark(row){
+    const matches=(state.world?.vectors.features||[]).filter(f=>[f.properties.tags?.name,f.properties.tags?.["name:en"]].some(n=>typeof n==="string"&&n.trim().toLocaleLowerCase()===row.place.trim().toLocaleLowerCase()));
+    if(!matches.length)return null;
+    // Multiple disjoint objects with a shared name are ambiguous. Never
+    // estimate a case position from a name or from private observation data.
+    const candidates=matches.map(placePoint).filter(p=>insideDisplayWard(state.world,p));
+    if(!candidates.length)return null;
+    const first=candidates[0],origin=state.world.projection.toWorld(first);
+    if(candidates.some(p=>{const q=state.world.projection.toWorld(p);return Math.hypot(q[0]-origin[0],q[1]-origin[1])>60;}))return null;
+    return first;
+}
+function locateCase(row){
+    const point=publicLandmark(row);
+    if(!point){toast("No unambiguous mapped public landmark");return;}
+    const view=state.map?.getView();
+    if(view){state.map.setView({...view,centre:point,metresPerPixel:Math.min(view.metresPerPixel,1)});$("map").scrollIntoView({block:"nearest"});toast("Public landmark · not exact issue location");}
 }
 
 function renderData() {
     const features = state.world?.vectors.features || [];
+    const reviewed=state.world?.geographicRelease;
+    $("reviewed-geography").textContent=reviewed?"Reviewed assets · "+reviewed.assets.length+" · "+reviewed.retirements.length+" verified retirements · revision "+reviewed.revision:"No independently reviewed geographic release loaded.";
     $("geo-stats").replaceChildren();
     if (!features.length) {
         $("source-status").textContent = "Road and building geometry is not loaded.";
@@ -477,17 +458,11 @@ function bind() {
         renderLayers();
     };
     $("clear-selection").onclick = clearSelection;
-    $("map-search-shortcut").onclick = () => {
-        $("place-search").scrollIntoView({ block: "center" });
-        $("place-search").focus({ preventScroll: true });
-    };
     $("map-layer-shortcut").onclick = () => {
-        const details = document.querySelector(".layers-section");
-        details.open = true;
-        details.scrollIntoView({ block: "start" });
+        const details=$("map-layers");details.open=!details.open;
     };
-    $("map-inspect-selection").onclick = () =>
-        $("selection-info").scrollIntoView({ block: "center" });
+    $("map-layers").ontoggle=()=>{$("map-layer-shortcut").setAttribute("aria-expanded",String($("map-layers").open));};
+    $("map-inspect-selection").onclick = () => {$("map-inspection").hidden=!$("map-inspection").hidden;};
     $("zoom-selected").onclick = () => state.selection && state.map?.focus(state.selection);
     $("copy-coordinates").onclick = async () => {
         if (!state.selection) return;
@@ -500,42 +475,33 @@ function bind() {
         }
     };
     $("place-search").oninput = searchPlaces;
-    $("category-search").oninput = renderCategories;
-    $("private-report").onclick = () => openReport();
-    $("track-report").onclick = () => openReport(null, true);
-    $("close-reporting").onclick = () => $("reporting-guide").close();
-    if (GOOGLE_WEBAPP_URL) {
-        const link = $("open-google-report");
-        link.href = GOOGLE_WEBAPP_URL;
-        link.hidden = false;
-        $("intake-status").textContent = "Continue to the CIMUMW60 reporting service.";
-        const board = $("open-google-board");
-        if (board) {
-            board.href = GOOGLE_WEBAPP_URL + "?view=board";
-            board.hidden = false;
-            $("board-heading").textContent = "Reviewed live board";
-            $("board-note").textContent = "Open the current Google-hosted board for actual published counts, filters and cases.";
-            $("report-availability").textContent = "Anonymous reporting is available through the connected reporting page.";
-            $("hotspot-state").textContent = "No generalised hotspot coordinates published in this version.";
-        }
+    $("private-report").href=reportURL().href;
+    $("private-report").onclick=openReport;
+    $("track-report").onclick=openTracking;
+    $("close-reporting").onclick=()=>$("reporting-guide").close();
+    if(GOOGLE_WEBAPP_URL){
+        const link=$("open-google-board");link.href=GOOGLE_WEBAPP_URL+"?view=board";link.hidden=false;
+        link.textContent="Google service board";
     }
 }
 
 async function init() {
     bind();
-    renderCategories();
     renderLayers();
-    const initialPage = { "#report":"civic", "#live":"board", "#map":"map", "#privacy":"data" }[location.hash] || "map";
+    if(location.hash==="#report"){openReport();return;}
+    const initialPage = location.hash==="#privacy"?"data":"map";
     showPage(initialPage);
     if (isSecureContext && navigator.serviceWorker) {
         navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch(error =>
             console.warn("Offline cache:", error.message)
         );
     }
-    const publicBoard = createPublicBoard(updateHotspots);
+    const publicBoard = createPublicBoard(updateHotspots,locateCase);
     // The board and map load independently; a missing snapshot never blocks GIS.
-    if (!GOOGLE_WEBAPP_URL) publicBoard.load();
+    $("refresh-board").onclick=()=>publicBoard.load();
+    publicBoard.load();
     await loadMap();
+    if(location.hash==="#live")$("page-board").scrollIntoView({block:"nearest"});
 }
 
 init().catch(error => {

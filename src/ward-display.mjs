@@ -71,7 +71,7 @@ export function clipWardWorld(world, intersection){
  * are not a ward and the original electoral geometry is never expanded.
  */
 export function contextualWardWorld(world,boolean){
-    const interior=clipWardWorld(world,boolean.intersection);
+    const interior=world?.ward?clipWardWorld({...world,vectors:{...world.vectors,features:world.vectors.features.filter(f=>f.properties.reviewedScope!=="context")}},boolean.intersection):null;
     if(!interior)return null;
     const requested=buffered(world.ward,300);
     const actual=world.contextExtent||buffered(world.ward,80);
@@ -104,4 +104,4 @@ export async function wardDisplayWorld(world){
     if(typeof boolean?.intersection!=="function"||typeof boolean?.difference!=="function")throw Error("Ward clipping engine unavailable");
     return contextualWardWorld(world,boolean);
 }
-export const insideDisplayWard=(world,point)=>!!world?.ward&&admitted(point,world.ward);
+export const insideDisplayWard=(world,point)=>!!world?.ward&&Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&admitted(point,world.ward);

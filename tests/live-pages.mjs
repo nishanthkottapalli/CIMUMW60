@@ -60,12 +60,10 @@ try {
         Number(document.querySelector("#map-scale").dataset.resolution) < value, resolution);
     await page.locator("#mode2d").click();
     await page.waitForFunction(() => document.querySelector("#engine")?.textContent.includes("Leaflet"));
-    await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /Report an issue/);
-    assert.equal(await page.locator(".category-item").count(), 21);
-    await page.waitForFunction(()=>[...document.querySelectorAll(".category-item svg use")].every(node=>node.getBBox().width>0));
-    await page.locator('[data-page="board"]').click();
-    assert.match(await page.locator("#page-board").textContent(), /Live board/);
+    assert.equal(await page.locator("#page-map #page-board").isVisible(),true);
+    assert.equal(await page.locator("#private-report").isVisible(),true);
+    assert.equal(await page.locator("#page-civic,.hotspot-section,[data-page=board]").count(),0);
+    assert.match(await page.locator("#page-board").textContent(),/Live board/);
     assert.equal(await page.locator("#photos, #demo-map, #new-report").count(), 0);
     const publication = await context.request.get(url + "data/publication.json");
     assert.ok(publication.ok());

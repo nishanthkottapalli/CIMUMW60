@@ -100,3 +100,9 @@ Both public renderers and the reporting picker use polygon-clipped presentation 
 - Requests road, building, tree, vegetation and named place data from OSM. Falls back to split queries, a current public Geofabrik raw extract, then verified reusable data or OpenFreeMap tiles. The manifest reports actual versus requested extent, counts, acquisition mode, prior snapshot date and mapped orientation names. Tile name anchors do not invent duplicate road centrelines.
 - Individual tree points, mapped rows and vegetation areas are distinct. Tree height and canopy use mapped tags where available and estimates otherwise; no invented tree coordinates. Mapped trees are not a complete inventory. Accurate individual-tree coverage requires a licensed census or field-verified geospatial data.
 - Both 3D and 2D have shared collision-aware labels and context; outside clicks do not change the issue pin. No evidence schema or MLOps changes.
+
+### v0.6.1 — Unified civic workspace and reviewed geography
+
+Map and live board now share one responsive workspace; the reporting CTA directly opens the configured intake or the standalone evaluation form. The old Worst spots ranking is removed, while privacy-preserving aggregate markers remain an optional map layer. Published case landmarks can orient the map only when unambiguous. Static snapshots display publication time, not claimed real-time updates. A selected public map point is handed to the same-origin evaluation form once using short-lived tab storage; no coordinates appear in URLs.
+
+See [geography/README.md](geography/README.md) for the independently versioned geographic release contract and private HITL handoff. The release starts empty until real rights-cleared sources and field surveys are independently approved. The approximate existing boundary remains active. Apps Script templates must be regenerated and redeployed separately for configured production intake.

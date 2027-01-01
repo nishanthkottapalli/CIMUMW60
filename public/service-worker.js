@@ -1,13 +1,14 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v057-1";
+const CACHE = "cimumw60-pages-v061-1";
 const SHELL = [
     "./", "./index.html", "./report.html", "./styles/public.css", "./styles/map-controls.css",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/category-icons.svg",
     "./src/public-app.mjs", "./src/intake-config.mjs", "./src/maps.mjs", "./src/report-picker.mjs", "./src/leaflet-map.mjs",
     "./src/three-map.mjs", "./src/ward-display.mjs", "./src/map-camera.mjs", "./src/map-style.mjs",
-    "./src/map-navigation.mjs", "./src/geography.mjs", "./src/public-geography.mjs",
+    "./src/map-navigation.mjs", "./src/geography.mjs", "./src/geographic-release.mjs", "./src/public-geography.mjs",
     "./src/taxonomy.mjs", "./src/category-guide.mjs", "./src/validation.mjs", "./src/publication.mjs", "./src/public-board.mjs",
     "./data/publication.json",
+    ...["manifest.json","roads.geojson","footpaths.geojson","buildings.geojson","landmarks.geojson","trees.geojson","vegetation.geojson","infrastructure.geojson","water.geojson"].map(name=>"./data/geography/ward60/"+name),
     "./vendor/leaflet/leaflet.esm.js", "./vendor/leaflet/leaflet.css",
     "./vendor/three/three.module.js", "./vendor/three/three.core.js",
     "./vendor/polygon-clipping/polygon-clipping.umd.min.js"

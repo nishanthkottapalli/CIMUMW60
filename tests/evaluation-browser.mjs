@@ -91,9 +91,11 @@ try{
     assert.equal(await page.locator(".board-table tbody tr").count(),3);
     await page.locator("#board-search").fill("CW-000002");
     assert.equal(await page.locator(".board-table tbody tr").count(),1);
-    await page.locator('[data-page="map"]').click();
-    await page.locator("[data-hotspot]").waitFor({state:"visible"});
-    assert.equal(await page.locator("[data-hotspot]").count(),1);
+    assert.equal(await page.locator("#page-map #page-board").isVisible(),true);
+    assert.equal(await page.locator("#map").isVisible(),true);
+    await page.locator("#map-layer-shortcut").click();
+    await page.locator('[data-map-layer="issues"]').waitFor({state:"visible"});
+    assert.equal(await page.locator("[data-hotspot],.hotspot-section").count(),0);
     assert.deepEqual(errors,[]);
     assert.equal(rasterRequests,0);
     assert.equal(markerRequests,0);
