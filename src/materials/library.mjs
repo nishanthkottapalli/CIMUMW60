@@ -5,7 +5,7 @@ import {COLOURS} from "../map-style.mjs";
 import {makeWardMask} from "./ward-mask.mjs";
 import {depthStyle} from "../scene/depth-policy.mjs";
 
-export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5});
+export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5,botanical:6});
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
     vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-conifer":"#3f6842","tree-palm":"#618d46","tree-trunk":"#826a49",ground:"#bdc4b0",
     "road-major":"#bfc1b9","road-local":"#a5aaa7","road-edge":"#777f7c","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#a3a8a6"};
@@ -72,6 +72,11 @@ if(uSceneMode==0) {
 else if(uSceneMode==3)c*=uTint;
 else if(uSceneMode==4)c=uTint;
 else if(uSceneMode==5)c=vec3(grey(c));
+else if(uSceneMode==6 && uBotanical<.5){
+    // A neutral architectural study like the reference scene; trees retain colour.
+    c=uArchitecture>.5?mix(vec3(.82),vec3(grey(c)),.18):mix(vec3(grey(c)),vec3(.64),.40);
+    if(uExterior>.5)c=mix(c,vec3(.69),.25);
+}
 diffuseColor.rgb=c;
 `;
 

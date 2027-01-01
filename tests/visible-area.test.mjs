@@ -51,7 +51,7 @@ test("ward-clipped geometry, holes, overlapping vegetation and whole published c
     const hotspots=[{location:project.toGeo([25,25]),count:3},{location:project.toGeo([0,0]),count:5},{location:project.toGeo([25,30]),count:1}];
     const result=index.query(view,{hotspots,publicationState:"published"});
     assert.ok(Math.abs(result.areaM2-9600)<1e-4);
-    assert.equal(result.mappedTrees,1);assert.equal(result.buildingFeatures,1);assert.equal(result.reviewedAssets,1);
+    assert.equal(result.mappedTrees,1);assert.equal(result.treeGroups.unclassified,1);assert.equal(result.buildingFeatures,1);assert.equal(result.reviewedAssets,1);
     assert.ok(Math.abs(result.roadMetres-50)<1e-4);
     assert.ok(Math.abs(result.vegetationM2-600)<1e-4);
     assert.equal(result.publishedCells,1);

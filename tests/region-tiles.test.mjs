@@ -25,5 +25,9 @@ test("complete cache supports offline reconstruction without network access",asy
     const cacheStorage={open:async()=>cache};
     const fetcher=async url=>new Response(url.pathname.endsWith("manifest.json")?JSON.stringify(manifest):files.get(url.pathname.split("/").at(-1)));
     assert.deepEqual(await loadRegionTransport({directory,fetcher,cacheStorage}),original);
-    assert.deepEqual(await loadRegionTransport({directory,offlineOnly:true,fetcher:()=>{throw Error("offline");},cacheStorage}),original);
+    assert.deepEqual(await loadRegionTransport({directory,offlineOnly:true,fetcher:()=>{throw Error("offline");},cacheStorage}),{...original,reused:true});
+    const next=await snapshot({...raw,elements:raw.elements.map(row=>({...row,id:row.id+100}))});
+    const newer=await makeRegionTiles(next);
+    const partial=async url=>url.pathname.endsWith("manifest.json")?new Response(JSON.stringify(newer.manifest)):new Response("missing",{status:404});
+    assert.deepEqual(await loadRegionTransport({directory,fetcher:partial,cacheStorage}),{...original,reused:true});
 });

@@ -65,6 +65,15 @@ jobs:
         run: node scripts/verify-pages.mjs
       - run: node tests/scene-rotation-browser.mjs
       - run: node tests/mesh-stream-browser.mjs
+      - run: node tests/botanical-browser.mjs
+      - name: Retain synthetic botanical rendering evidence
+        if: github.event_name == 'pull_request' && github.head_ref == 'v0.7.0-rc.3-botanical'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: botanical-render-preview
+          path: build/botanical-preview/
+          retention-days: 3
       - run: node tests/public-browser.mjs
       - run: node tests/google-browser.mjs
       - run: node tests/evaluation-browser.mjs

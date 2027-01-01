@@ -90,9 +90,9 @@ export async function assembleRegionTiles(m,readShard,{concurrency=4,centre=[72.
     const [x,z]=projection().toWorld(centre).map(v=>Math.floor(v/600));
     const priority=t=>{if(t.cell==="misc")return Infinity;const [a,b]=t.cell.split(":").map(Number);return Math.hypot(a-x,b-z);};
     const queue=m.tiles.slice().sort((a,b)=>priority(a)-priority(b)||a.sha256.localeCompare(b.sha256));
-    const records=new Array(m.recordCount),seen=new Uint8Array(m.recordCount);let cursor=0;
+    const records=new Array(m.recordCount),seen=new Uint8Array(m.recordCount);let cursor=0,failed=false;
     async function worker(){
-        while(cursor<queue.length){
+        while(!failed&&cursor<queue.length){
             const tile=queue[cursor++];
             const rows=await decodeRegionShard(tile,await readShard(tile));
             for(const row of rows){
@@ -101,7 +101,7 @@ export async function assembleRegionTiles(m,readShard,{concurrency=4,centre=[72.
             }
         }
     }
-    await Promise.all(Array.from({length:Math.min(concurrency,queue.length)},worker));
+    await Promise.all(Array.from({length:Math.min(concurrency,queue.length)},()=>worker().catch(error=>{failed=true;throw error;})));
     check(seen.every(Boolean),"Incomplete regional catalogue");
     const osm=Object.fromEntries(m.rawKeys.map(k=>[k,k===m.recordKey?records:m.rawHeader[k]]));
     check(await hashText(JSON.stringify(osm))===m.metadata.sha256,"Reconstructed source checksum mismatch");
