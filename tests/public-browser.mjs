@@ -116,6 +116,8 @@ try {
         await page.locator("#map-layers").evaluate(node=>node.open=true);
         await page.locator("#scene-style").selectOption("natural");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"natural");
+        await page.locator("#scene-style").selectOption("untextured");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"untextured");
         await page.locator("#scene-style").selectOption("botanical");
         assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"botanical");
         await page.locator("#scene-style").selectOption("focus");

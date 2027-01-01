@@ -209,6 +209,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         const submitStart=performance.now();
         renderer.render(scene, camera);
         diagnostics.record(submitStart,settings);
+        element.dataset.materialTextures=String(materials.textureCount);
         labels.update(point=>{const [x,z]=projection.toWorld(point),p=new T.Vector3(x,terrain.sample(x,z)+1,z).project(camera);return [(p.x+1)*size.width/2,(1-p.y)*size.height/2];},span/size.height,layers);
         if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");
         options.onViewChange?.(getView());

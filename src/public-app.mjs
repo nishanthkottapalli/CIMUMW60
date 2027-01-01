@@ -147,7 +147,7 @@ function selectPoint(point, feature) {
         }
         if(["road","footpath"].includes(feature.properties.layer)){
             const spec=roadSpec(feature.properties.tags,feature.properties.layer);
-            detail.append(node("p",spec.width.toFixed(1)+" m · "+spec.widthSource));
+            detail.append(node("p",spec.width.toFixed(1)+" m · "+spec.widthSource),node("p",spec.surface.kind+" · "+spec.surface.evidence));
             if(spec.bridge||spec.underground)detail.append(node("p",spec.bridge?"Mapped bridge · elevation not measured":"Mapped underground segment"));
         }
         if (feature.properties.layer === "building") {
@@ -155,7 +155,9 @@ function selectPoint(point, feature) {
             const model=feature.properties.architecture;
             detail.append(node("p",measurement.total+" m · "+measurement.heightSource));
             if(measurement.base>0)detail.append(node("p","Raised part · "+measurement.base+" m base"));
-            if(model)detail.append(node("p",model.roofFallback?"Roof: flat display fallback": "Roof: "+model.roof),node("p","Facade: "+model.wallSource));
+            if(model){detail.append(node("p",model.roofFallback?"Roof: flat display fallback": "Roof: "+model.roof),node("p","Facade: "+model.wallSource));
+                if(model.textures)detail.append(node("p","Wall / roof textures: "+model.textures.wall+" / "+model.textures.roof+" · illustrative"));
+            }
             if(feature.properties.partRemainder)detail.append(node("p","Uncovered parent envelope · approximate"));
         }
         detail.append(node("p", feature.properties.tile_derived ?
@@ -236,7 +238,7 @@ async function renderMap(preserveView = false) {
     $("tile-credit").hidden = !(state.world?.vectors.tileDerived||(state.world?.contextExtended&&state.world.regionalContext?.tileDerived));
     const raster=state.world?.sceneAssets;
     const status=$("scene-data-status");
-    status.textContent=state.mode==="3d"?[( $("map").dataset.terrain==="reviewed-ground"?"Reviewed terrain":"Flat ground"),raster?.imagery?"Reviewed satellite colour":"Illustrative materials"].join(" · "):"2D vector map";
+    status.textContent=state.mode==="3d"?[( $("map").dataset.terrain==="reviewed-ground"?"Reviewed terrain":"Flat ground"),"Representative textures",raster?.imagery?"Reviewed satellite colour":"Satellite imagery not approved"].join(" · "):"2D vector map";
     $("scene-attribution").textContent=[raster?.terrain?.source.attribution,raster?.imagery?.source.attribution].filter(Boolean).join(" · ");
     updateControls();
 }

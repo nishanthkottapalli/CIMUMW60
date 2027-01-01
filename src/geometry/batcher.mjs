@@ -45,7 +45,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
         const material=feature.properties.displayCover||(["landuse","water"].includes(layer)?coverMaterial(feature):layer);
         for (const polygon of parts(geometry)) {
             if(layer==="building"){
-                const model=buildingMeshes(T,polygon,project,tags,terrain);
+                const model=buildingMeshes(T,polygon,project,tags,terrain,feature.id);
                 const rendered={...feature,properties:{...feature.properties,architecture:{roof:model.roof,roofFallback:model.roofFallback,wallSource:model.appearance.wallSource,roofSource:model.appearance.roofSource,heightSource:model.spec.heightSource,textures:model.appearance.textures}}};
                 for(const item of model.items)add(item.geometry,layer,rendered,materialKey(item.material,item.texture));
             }else {
