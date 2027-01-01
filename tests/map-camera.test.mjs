@@ -41,3 +41,12 @@ test("screenshot presets frame the actual ward on landscape and portrait screens
         }
     }
 });
+
+import {anchorGesture} from "../src/map-camera.mjs";
+test("pinch and rotate keep the geographic point below the midpoint fixed",()=>{
+    const target=[200,100],before=[35,-20],after=[47,15];
+    const next=anchorGesture(target,before,after,2,1.1,355,8,40);
+    const oldOffset=panTarget([0,0],before[0],before[1],2,355,40);
+    const newOffset=panTarget([0,0],after[0],after[1],1.1,8,40);
+    assert.ok(Math.hypot(target[0]-oldOffset[0]-(next[0]-newOffset[0]),target[1]-oldOffset[1]-(next[1]-newOffset[1]))<1e-8);
+});

@@ -86,3 +86,13 @@ export function fitWardCamera(vertices,viewportWidth,viewportHeight,preset,verti
     const width=right-left,depth=(far-near)*Math.sin(altitude)+verticalPadding*Math.cos(altitude);
     return {target,span:Math.max(40,width/aspect,depth)*1.19,bearing:preset.bearing,elevation:preset.elevation};
 }
+
+
+/** Keep the geographic point under the two-finger midpoint fixed as the
+ * pinch, pan and rotation are applied together on the reference plane.
+ */
+export function anchorGesture(target,oldOffset,newOffset,oldResolution,newResolution,oldHeading,newHeading,elevation){
+    const before=panTarget([0,0],oldOffset[0],oldOffset[1],oldResolution,oldHeading,elevation);
+    const after=panTarget([0,0],newOffset[0],newOffset[1],newResolution,newHeading,elevation);
+    return [target[0]-before[0]+after[0],target[1]-before[1]+after[1]];
+}

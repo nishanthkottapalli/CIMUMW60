@@ -58,7 +58,9 @@
                         <div id="layer-list" class="layer-list"></div>
                         <label for="scene-style">3D appearance</label>
                         <select id="scene-style" aria-label="3D appearance" disabled><option value="focus">Ward focus</option><option value="natural">Natural</option><option value="tint">Tint</option><option value="multiply">Multiply</option><option value="replace">Replace colour</option><option value="mono">Monochrome</option></select>
+                        <label for="scene-quality">Scene quality</label><select id="scene-quality" aria-label="Scene quality" disabled><option value="economy">Economy</option><option value="balanced" selected>Balanced</option><option value="enhanced">Enhanced</option></select>
                         <p id="scene-data-status" class="muted"></p>
+                        <details class="scene-diagnostics"><summary>Rendering diagnostics</summary><p id="scene-performance" class="muted"></p><p class="help">Enhanced shadows activate at close zoom. Submission time is not GPU frame time.</p></details>
                         <button class="text-button" id="restore-layers">Reset layers</button>
                     </details>
 
@@ -209,7 +211,7 @@
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.6.7 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.6.8 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

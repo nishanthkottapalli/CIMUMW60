@@ -8,11 +8,11 @@ export function treeFamily(tags={}){
     if(tags.leaf_type==="needleleaved")return "conifer";
     return "broadleaf";
 }
-function palmFronds(T){
+function palmFronds(T,count=7){
     const p=[],indices=[];
     // Representative shared crown, not an observation of actual leaf count.
-    for(let i=0;i<7;i++){
-        const a=i*Math.PI*2/7,dx=Math.cos(a),dz=Math.sin(a),px=-dz,pz=dx;
+    for(let i=0;i<count;i++){
+        const a=i*Math.PI*2/count,dx=Math.cos(a),dz=Math.sin(a),px=-dz,pz=dx;
         const o=p.length/3;
         p.push(0,0,0,dx*.3+px*.085,.13,dz*.3+pz*.085,dx*.3-px*.085,.13,dz*.3-pz*.085,dx*.5,-.13,dz*.5);
         indices.push(o,o+1,o+2,o+1,o+3,o+2);
@@ -39,13 +39,14 @@ export function treeParts(tags={}){
 }
 export function treeInstances(T,features,project,terrain,materialFor,groupFor,context=false){
     const cells=new Map(),geometries=new Map(),cellSize=context?500:180;
-    function geometry(name){
-        if(!geometries.has(name)){
-            const g=name==="trunk"?new T.CylinderGeometry(.78,1,1,6):name==="cone"?new T.ConeGeometry(1,1,10):
-                name==="palm"?palmFronds(T):new T.IcosahedronGeometry(1,1);
-            geometries.set(name,g);
+    function geometry(name,detail="detailed"){
+        const key=name+":"+detail,coarse=detail==="coarse";
+        if(!geometries.has(key)){
+            const g=name==="trunk"?new T.CylinderGeometry(.78,1,1,coarse?4:6):name==="cone"?new T.ConeGeometry(1,1,coarse?5:10):
+                name==="palm"?palmFronds(T,coarse?4:7):new T.IcosahedronGeometry(1,coarse?0:1);
+            geometries.set(key,g);
         }
-        return geometries.get(name);
+        return geometries.get(key);
     }
     for(const feature of features){
         if(feature.properties.layer!=="tree"||feature.geometry.type!=="Point")continue;
@@ -68,6 +69,7 @@ export function treeInstances(T,features,project,terrain,materialFor,groupFor,co
         }
         mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();
         mesh.userData.layer="tree";mesh.userData.instances=instances;
+        mesh.userData.lodGeometries={detailed:mesh.geometry,coarse:geometry(cell.mesh,"coarse")};
         groupFor("tree").add(mesh);result.push(mesh);
     }
     return result;

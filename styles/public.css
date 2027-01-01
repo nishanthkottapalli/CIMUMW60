@@ -368,3 +368,5 @@ button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visibl
 .view-statistics span{font-size:11px;color:var(--muted)}
 .view-intelligence>.help{margin-top:8px;font-size:11px}
 @media(max-width:530px){.view-intelligence-layout{grid-template-columns:1fr}#view-overview{max-height:140px}.view-statistics strong{font-size:15px}}
+
+.scene-diagnostics{margin:8px 0;font-size:12px}.scene-diagnostics summary{cursor:pointer}.scene-diagnostics p{overflow-wrap:anywhere;margin:6px 0}.map-layer-overlay select{max-width:100%}

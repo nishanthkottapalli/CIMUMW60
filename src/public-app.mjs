@@ -24,6 +24,7 @@ const state = {
     mode: "2d",
     preferredMode: "3d",
     sceneMode: "focus",
+    sceneQuality:"balanced",
     fallbackReason: "",
     map: null,
     world: null,
@@ -177,6 +178,8 @@ function updateControls() {
     $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
     $("mode2d").disabled = state.loading;
     $("scene-style").disabled=state.loading||state.mode!=="3d";
+    $("scene-quality").disabled=state.loading||state.mode!=="3d";
+    updateQualityStatus();
     $("map-fallback").hidden = !state.fallbackReason;
     $("map-fallback").textContent = state.fallbackReason;
     for (const id of ["map-zoom-in", "map-zoom-out", "map-fit", "map-north", "map-rotate-left", "map-rotate-right", "map-tilt"]) {
@@ -188,6 +191,12 @@ function updateControls() {
     viewPanel.setAvailable(!state.loading&&!!state.map&&!!state.world?.wardClipped&&!state.world.boundaryOnly);
 }
 
+function updateQualityStatus(){
+    const d=$("map").dataset;
+    $("scene-performance").textContent=state.mode==="3d"&&d.renderFrames?
+        d.detailLevel+" · "+d.drawCalls+" draw calls · "+Number(d.triangles).toLocaleString("en-IN")+" triangles · "+d.renderMs+" ms CPU submission · shadows "+d.shadows:"";
+}
+
 async function renderMap(preserveView = false) {
     const previous = state.map;
     const view = preserveView ? previous?.getView() : null;
@@ -196,8 +205,8 @@ async function renderMap(preserveView = false) {
     $("map").replaceChildren();
 
     const options = {
-        view,sceneMode:state.sceneMode,
-        onViewChange: view=>{navigation.update(view);viewPanel.schedule();},
+        view,sceneMode:state.sceneMode,sceneQuality:state.sceneQuality,
+        onViewChange: view=>{navigation.update(view);updateQualityStatus();viewPanel.schedule();},
         onContextLost: () => {
             if (state.mode !== "3d") return;
             state.preferredMode = "2d";
@@ -482,6 +491,7 @@ function bind() {
     $("mode2d").onclick = () => changeMode("2d");
     $("mode3d").onclick = () => changeMode("3d");
     $("scene-style").onchange=()=>{state.sceneMode=$("scene-style").value;state.map?.setSceneMode?.(state.sceneMode);};
+    $("scene-quality").onchange=()=>{state.sceneQuality=$("scene-quality").value;state.map?.setSceneQuality?.(state.sceneQuality);};
     $("load-vectors").onclick = loadMap;
     $("restore-layers").onclick = () => {
         state.layers = defaultLayers();

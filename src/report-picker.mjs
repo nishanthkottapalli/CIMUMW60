@@ -46,11 +46,12 @@ function catalogue(world) {
 
 export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,onBusy=()=>{}}) {
     let renderer=null,world=null,mode=null,preferredMode="3d",loading=false,switching=false;
-    let reason="",epoch=0,names=[],sceneMode="focus";
+    let reason="",epoch=0,names=[],sceneMode="focus",sceneQuality="balanced";
     const navigation=createMapNavigation(()=>renderer);
     const element=$("map");
     navigation.bind();
     $("report-scene-style").onchange=()=>{sceneMode=$("report-scene-style").value;renderer?.setSceneMode?.(sceneMode);};
+    $("report-scene-quality").onchange=()=>{sceneQuality=$("report-scene-quality").value;renderer?.setSceneQuality?.(sceneQuality);};
 
     function controls() {
         const busy=loading||switching;
@@ -60,6 +61,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         $("report-mode3d").disabled=busy||!world||world.boundaryOnly;
         $("report-mode2d").disabled=busy||!renderer;
         $("report-scene-style").disabled=busy||mode!=="3d";
+        $("report-scene-quality").disabled=busy||mode!=="3d";
         $("report-scene-attribution").textContent=[world?.sceneAssets?.terrain?.source.attribution,world?.sceneAssets?.imagery?.source.attribution].filter(Boolean).join(" · ");
         $("report-scene-status").textContent=!busy&&mode==="3d"?[(element.dataset.terrain==="reviewed-ground"?"Reviewed terrain":"Flat ground"),(element.dataset.imagery==="reviewed"?"Reviewed satellite colour":"Illustrative materials")].join(" · "):"";
         $("report-mode3d").setAttribute("aria-pressed",String(mode==="3d"));
@@ -105,7 +107,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                 let lost=false;
                 try{
                     renderer=await threeMap(element,world,choose,{
-                        view,reportPicker:true,sceneMode,selectionColour:"#c3362d",onViewChange:navigation.update,
+                        view,reportPicker:true,sceneMode,sceneQuality,selectionColour:"#c3362d",onViewChange:navigation.update,
                         onContextLost:()=>{
                             if(stamp!==epoch)return;
                             lost=true;

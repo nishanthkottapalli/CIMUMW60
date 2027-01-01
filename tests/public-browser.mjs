@@ -120,6 +120,18 @@ try {
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
         assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");
+        await page.locator("#map-layers").evaluate(n=>n.open=true);
+        await page.locator("#scene-quality").selectOption("economy");
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.quality==="economy");
+        assert.equal(await page.locator("#map").getAttribute("data-detail-level"),"coarse");
+        await page.locator("#scene-quality").selectOption("balanced");
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.quality==="balanced");
+        await page.locator("#map-layers").evaluate(n=>n.open=false);
+        for(let i=1;i<=12;i++){
+            await page.locator("#map-rotate-right").click();
+            await page.waitForFunction(b=>Number(document.querySelector("#map").dataset.bearing)===b,(36+i*30)%360);
+            assert.ok(Number(await page.locator("#map").getAttribute("data-depth-range"))<50000);
+        }
         await page.locator("#map-view-intelligence").click();
         await page.waitForFunction(()=>document.querySelector("#view-intelligence").dataset.state==="ready");
         assert.ok(Number(await page.locator("#view-intelligence").getAttribute("data-buildings"))>0);

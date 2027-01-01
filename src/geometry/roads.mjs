@@ -1,6 +1,6 @@
 /** Metre-space centreline ribbon with terrain-conforming vertices and UVs. */
 export function densify(points, spacing) {
-    if (!Number.isFinite(spacing)) return points;
+    if (!points.length || !Number.isFinite(spacing) || spacing<=0) return points;
     const result=[points[0]];
     for(let i=1;i<points.length;i++){
         const a=points[i-1],b=points[i];
