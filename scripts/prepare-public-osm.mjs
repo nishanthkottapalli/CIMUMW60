@@ -52,7 +52,7 @@ async function readJSON(url, options = {}, maxBytes = MAX_BYTES) {
 
 function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_METRES)) {
     const parsed = world({ boundary, osm });
-    const roads = parsed.vectors.features.filter(f => f.properties.layer === "road").length;
+    const roads = parsed.vectors.features.filter(f => f.properties.layer === "road"&&lines(f.geometry).length).length;
     const buildings = parsed.vectors.features.filter(f =>
         f.properties.layer === "building" &&
         ["Polygon", "MultiPolygon"].includes(f.geometry.type)
@@ -69,7 +69,8 @@ function measure(osm, boundary, extent=buffered(extractWard(boundary),CONTEXT_ME
         vegetation_areas:all.filter(f=>f.properties.layer==="landuse"&&["wood","scrub","grassland","wetland","forest","grass","park","garden","village_green"].some(v=>Object.values(f.properties.tags).includes(v))).length,
         named_landmarks:all.filter(f=>["poi","landuse","building"].includes(f.properties.layer)&&(f.properties.tags.name||f.properties.tags["name:en"])).length
     };
-    return { parsed, roads, buildings, coverage };
+    const orientationNames=[...new Set(all.flatMap(f=>[f.properties.tags.name,f.properties.tags["name:en"],f.properties.tags.alt_name]).filter(n=>typeof n==="string"&&/back\s*road|lokhandwala|link road|janki\s*devi|bmc road|tandon|patwardhan|walawalkar|joggers|jogger.s|laxmi industrial|swami samarth/i.test(n)))].sort();
+    return { parsed, roads, buildings, coverage, orientationNames };
 }
 
 function roadBuildingQuery(extent,mode="all") {
@@ -114,7 +115,7 @@ async function reusePrevious(boundary) {
     if (digest(JSON.stringify(osm)) !== manifest.osm_sha256) {
         throw Error("Previous snapshot checksum mismatch");
     }
-    measure(osm, boundary);
+    measure(osm, boundary,manifest.bbox);
     return { osm, source: manifest.source, reused: true, extent:manifest.bbox, previousPreparedAt:manifest.prepared_at, acquisition:"reused" };
 }
 
@@ -224,7 +225,7 @@ if (!acquired) {
 
 const { osm, source, reused } = acquired;
 const actualExtent=acquired.extent||extent;
-const { parsed, roads, buildings, coverage } = measure(osm, boundary,actualExtent);
+const { parsed, roads, buildings, coverage, orientationNames } = measure(osm, boundary,actualExtent);
 const content = JSON.stringify(osm);
 if (Buffer.byteLength(content) > MAX_BYTES) throw Error("Public snapshot too large");
 
@@ -244,6 +245,7 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
     previous_prepared_at:acquired.previousPreparedAt||null,
     detail_timestamp:acquired.detailTimestamp||null,
     coverage,
+    orientation_names:orientationNames,
     osm_timestamp: parsed.vectors.timestamp,
     prepared_at: new Date().toISOString(),
     reused,
@@ -257,3 +259,6 @@ await fs.writeFile(directory + "/manifest.json", JSON.stringify({
 console.log("REQUIRED WARD SNAPSHOT: " + roads + " road vectors, " +
     buildings + " building footprints, " + parsed.vectors.skipped + " parser skips");
 console.log("GEOGRAPHIC COVERAGE: "+JSON.stringify({acquisition:acquired.acquisition,bbox:actualExtent,...coverage}));
+
+console.log("MAPPED ORIENTATION NAMES: "+JSON.stringify(orientationNames));
+if(!coverage.tree_points)console.warn("TREE COVERAGE: no individual trees available; do not infer a zero-tree ward.");
