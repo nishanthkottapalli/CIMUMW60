@@ -81,6 +81,7 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    page.on("console",message=>{if(message.type()==="error"&&/THREE\.WebGLProgram|Shader Error|VALIDATE_STATUS/.test(message.text()))errors.push(message.text());});
     page.on("console", entry => {
         if (entry.type() === "warning" || entry.type() === "error") console.log("Public browser:", entry.text());
     });
@@ -109,6 +110,12 @@ try {
     assert.match(await page.locator("#engine").textContent(), verifiedSnapshot ? /Three.js/ : /Leaflet/);
     if (verifiedSnapshot) {
         assert.equal(await page.locator("#mode3d").getAttribute("aria-pressed"), "true");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
+        await page.locator("#map-layers").evaluate(node=>node.open=true);
+        await page.locator("#scene-style").selectOption("natural");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"natural");
+        await page.locator("#scene-style").selectOption("focus");
+        await page.locator("#map-layers").evaluate(node=>node.open=false);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"36");
         assert.equal(await page.locator("#map").getAttribute("data-elevation"),"40");

@@ -120,3 +120,9 @@ See [geography/README.md](geography/README.md) for the independently versioned g
 The Leaflet Canvas context owns dependent paths. Dispose those paths before removing the renderer and map, preventing scheduled redraws from accessing a deleted canvas context during 2D/3D switches. The reporting fallback uses the same ordering. Browser qualification remains required before deployment.
 
 The teardown-order-only candidate still failed CI with clearRect. Regional context now uses a shared SVG renderer in both 2D paths; no Canvas context is created by Leaflet. This deliberately prioritises stable fallback over Canvas throughput. Three.js remains primary.
+
+### v0.6.3–v0.6.4 — Modular urban scene foundation
+
+The same Three.js entry point drives public and reporting maps. Geometry, UV-preserving batching, PBR colour mixing, ward mask, terrain sampling, continuous tiled ground and boundary geometry are separated into small modules. Ward focus is the default; natural, tint, multiply, replace and monochrome are selectable. The legal/reportable area remains the original approximate electoral polygon checked on the CPU. Geometry stays OSM/review-derived; facade patterns are illustrative.
+
+Only `scene-assets/current.json` is permitted as a public raster release. The empty release is intentional until the private repository supplies a reviewed bundle. SHA-256, bounds, provenance, dimensions, byte counts and independent approval metadata are validated before building. A reviewed DTM (not an uncorrected DSM) must cover the entire displayed area; otherwise use flat ground. Reviewed RGB imagery is only blended into horizontal land/water materials, not claimed as facade or individual-tree textures. No external satellite requests from browsers. See the private raster workflow documentation.

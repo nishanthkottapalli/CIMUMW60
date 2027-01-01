@@ -1,0 +1,92 @@
+import {parts,lines,width} from "../geography.mjs";
+import {isVegetation} from "../map-style.mjs";
+import {roadGeometry} from "./roads.mjs";
+import {buildingGeometry} from "./buildings.mjs";
+import {surfaceGeometry} from "./terrain.mjs";
+import {treeMeshes} from "./vegetation.mjs";
+
+/** Merge small geographic batches per layer/cell; retain per-face feature identity. */
+export function makeBatches(T, world, materialFor, groupFor, context=false, terrain) {
+    const chunks = new Map();
+    const project = world.projection.toWorld;
+
+    function add(geometry, layer, feature, material=layer) {
+        if (!geometry) return;
+        const raw = geometry.index ? geometry.toNonIndexed() : geometry;
+        if (raw !== geometry) geometry.dispose();
+        raw.computeBoundingBox();
+        const box = raw.boundingBox;
+        const x = (box.min.x + box.max.x) / 2;
+        const z = (box.min.z + box.max.z) / 2;
+        const cell=context?500:180;
+        const key = layer + ":" + material + ":" + Math.floor(x / cell) + ":" + Math.floor(z / cell);
+        if (!chunks.has(key)) chunks.set(key, { layer, material, entries: [] });
+        chunks.get(key).entries.push({ geometry: raw, feature });
+    }
+
+    for (const feature of world.vectors.features) {
+        const layer = feature.properties.layer;
+        const geometry = feature.geometry;
+        const tags=feature.properties.tags||{};
+        const material=layer==="landuse"&&isVegetation(feature)?"vegetation":layer;
+        for (const polygon of parts(geometry)) {
+            const mesh = layer==="building" ? buildingGeometry(T,polygon,project,tags,terrain) :
+                surfaceGeometry(T,polygon,project,terrain,layer==="water"?.025:.035);
+            add(mesh, layer, feature,material);
+        }
+
+        for (const line of lines(geometry)) {
+            const roadWidth=layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags);
+            add(roadGeometry(T,line,project,roadWidth,layer==="tree"?.18:.09,terrain),layer,feature,material);
+        }
+
+        if (geometry.type === "Point") {
+            const [x,z]=project(geometry.coordinates);
+            // Tagged OSM junctions and footprint nodes are not buildings/roads.
+            if(["road","footpath","building"].includes(layer))continue;
+            if(layer==="tree"){
+                for(const item of treeMeshes(T,tags,x,z,terrain))add(item.geometry,layer,feature,item.material);
+            }else if(tags.kind!=="road_label"){
+                const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
+                mesh.translate(x,terrain.sample(x,z)+1.2,z);add(mesh,layer,feature,material);
+            }
+        }
+    }
+
+    const meshes = [];
+    for (const { layer, material, entries } of chunks.values()) {
+        const vertexCount = entries.reduce((total, entry) =>
+            total + entry.geometry.getAttribute("position").count, 0);
+        if (!vertexCount) continue;
+        const positions = new Float32Array(vertexCount * 3);
+        const normals = new Float32Array(vertexCount * 3);
+        const uv = new Float32Array(vertexCount * 2);
+        const faces = [];
+        let cursor = 0;
+        for (const entry of entries) {
+            const geometry = entry.geometry;
+            if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
+            const position = geometry.getAttribute("position");
+            positions.set(position.array, cursor * 3);
+            normals.set(geometry.getAttribute("normal").array, cursor * 3);
+            const sourceUV=geometry.getAttribute("uv");
+            if(sourceUV)uv.set(sourceUV.array,cursor*2);
+            else for(let i=0;i<position.count;i++){uv[(cursor+i)*2]=position.getX(i);uv[(cursor+i)*2+1]=position.getZ(i);}
+            cursor += position.count;
+            if(!context)faces.push({ end: cursor / 3, feature: entry.feature });
+            geometry.dispose();
+        }
+        const merged = new T.BufferGeometry();
+        merged.setAttribute("position", new T.BufferAttribute(positions, 3));
+        merged.setAttribute("normal", new T.BufferAttribute(normals, 3));
+        merged.setAttribute("uv", new T.BufferAttribute(uv, 2));
+        merged.computeBoundingSphere();
+        const mesh = new T.Mesh(merged, materialFor(material));
+        mesh.userData.faces = faces;
+        mesh.userData.layer = layer;
+        groupFor(layer).add(mesh);
+        meshes.push(mesh);
+    }
+    return meshes;
+}
+

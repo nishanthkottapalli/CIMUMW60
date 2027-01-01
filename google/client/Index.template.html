@@ -83,6 +83,7 @@
                     <div id="report-map-mode" class="report-map-mode" role="group" aria-label="Map viewing mode">
                         <button id="report-mode3d" type="button" aria-pressed="false" disabled>3D</button>
                         <button id="report-mode2d" type="button" aria-pressed="false" disabled>2D</button>
+                        <select id="report-scene-style" aria-label="3D appearance" disabled><option value="focus">Ward focus</option><option value="natural">Natural</option><option value="tint">Tint</option><option value="multiply">Multiply</option><option value="replace">Replace colour</option><option value="mono">Monochrome</option></select>
                         <span id="report-engine" role="status">Opening map…</span>
                     </div>
                     <div class="report-map-frame">
@@ -105,6 +106,8 @@
                     <p class="help">Cyan boundary · surrounding Mumbai</p>
                     <p id="pin-status" class="pin-status" role="status">Tap the map or enter the issue coordinates.</p>
                     <p id="map-status" class="help">Loading available ward geography…</p>
+                    <p id="report-scene-status" class="help"></p>
+                    <p id="report-scene-attribution" class="help"></p>
                     
                     <div class="coordinates">
                         <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" required></label>
@@ -137,7 +140,7 @@
             <p id="lookup-result" role="status"></p>
         </section>
     </main>
-    <footer>CIMUMW60 · Public reporting · v0.6.2</footer>
+    <footer>CIMUMW60 · Public reporting · v0.6.4</footer>
     <script>/* LEAFLET_JS */</script>
     <script>/* SHARED_EDITOR_JS */</script>
     <script>/* REPORT_CLIENT_JS */</script>

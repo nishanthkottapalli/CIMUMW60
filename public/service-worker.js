@@ -1,6 +1,19 @@
 /** Versioned public shell only; do not read or delete private workspace files. */
-const CACHE = "cimumw60-pages-v062-1";
+const CACHE = "cimumw60-pages-v064-1";
 const SHELL = [
+    "./src/scene/assets.mjs",
+    "./src/scene/lighting.mjs",
+    "./src/scene/boundary.mjs",
+    "./src/geometry/elevation.mjs",
+    "./src/geometry/shapes.mjs",
+    "./src/geometry/roads.mjs",
+    "./src/geometry/buildings.mjs",
+    "./src/geometry/terrain.mjs",
+    "./src/geometry/vegetation.mjs",
+    "./src/geometry/batcher.mjs",
+    "./src/materials/ward-mask.mjs",
+    "./src/materials/library.mjs",
+    "./data/scene-assets.json",
     "./", "./index.html", "./report.html", "./styles/public.css", "./styles/map-controls.css",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/category-icons.svg",
     "./src/public-app.mjs", "./src/intake-config.mjs", "./src/maps.mjs", "./src/report-picker.mjs", "./src/leaflet-map.mjs",

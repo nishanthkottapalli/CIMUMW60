@@ -57,6 +57,9 @@
                     <details id="map-layers" class="panel-section layers-section map-layer-overlay">
                         <summary>Map layers <span class="muted">Visibility</span></summary>
                         <div id="layer-list" class="layer-list"></div>
+                        <label for="scene-style">3D appearance</label>
+                        <select id="scene-style" aria-label="3D appearance" disabled><option value="focus">Ward focus</option><option value="natural">Natural</option><option value="tint">Tint</option><option value="multiply">Multiply</option><option value="replace">Replace colour</option><option value="mono">Monochrome</option></select>
+                        <p id="scene-data-status" class="muted"></p>
                         <button class="text-button" id="restore-layers">Reset layers</button>
                     </details>
 
@@ -112,6 +115,7 @@
                     <div class="map-bottom">
                         <div>
                             <p id="geo-label">Loading the published 2025 electoral boundary</p>
+                            <p id="scene-attribution" class="muted"></p>
                             <p class="muted" id="map-gesture" hidden>Drag · Pinch · Rotate</p>
                             <p class="muted">Cyan boundary · surrounding Mumbai</p>
                         </div>
@@ -201,7 +205,7 @@
     <footer class="footer">
         <span>CIMUMW60 · Civic Intelligence Mumbai Ward 60</span>
         <button class="text-button" data-page="data">Data &amp; privacy</button>
-        <span>v0.6.2 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
+        <span>v0.6.4 · Civic evaluation · <a href="https://github.com/nishanthkottapalli/CIMUMW60" target="_blank" rel="noopener noreferrer">Open source</a></span>
     </footer>
 </body>
 </html>

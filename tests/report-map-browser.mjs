@@ -28,6 +28,24 @@ const osm={format:"cimumw60.osm-display-v1",licence:"ODbL-1.0",features};
 const manifest={schema:"cimumw60.public-osm.v1",licence:"ODbL-1.0",boundary_revision:SOURCE_REVISION,
     bbox:[72.819,19.128,72.831,19.154],osm_sha256:createHash("sha256").update(JSON.stringify(osm)).digest("hex")};
 
+// Test-only intercepted raster release: never copied to the public build.
+function sceneRasterFixture(kind){
+    const terrain=kind==="terrain",width=8,height=8;
+    const data=Buffer.alloc(width*height*(terrain?4:3));
+    for(let i=0;i<width*height;i++){
+        if(terrain)data.writeFloatLE(5+i/64,i*4);
+        else {data[i*3]=80;data[i*3+1]=120;data[i*3+2]=90;}
+    }
+    return {kind,bbox:[72.799,19.109,72.853,19.173],width,height,
+        encoding:terrain?"f32le-node-grid":"rgb8-pixel-grid",data:data.toString("base64"),
+        sha256:createHash("sha256").update(data).digest("hex"),
+        source:{provider:"Synthetic browser test",product:"Test grid",licence:"CC0-1.0",attribution:"Fixture only",
+            acquired:"2026-01-01",resolution_m:1000,processing:"Test only",
+            surface:terrain?"DTM":"orthorectified-RGB",vertical_datum:terrain?"EGM96":null}};
+}
+const rasterFixture={schema:"cimumw60.scene-assets.v1",ward:"60",boundary_revision:SOURCE_REVISION,status:"approved",
+    terrain:sceneRasterFixture("terrain"),imagery:sceneRasterFixture("imagery"),
+    review:{approval_count:2,candidate_sha256:"a".repeat(64),approved_at:"2026-12-01T00:00:00Z"}};
 let browser;
 async function ready(){
     for(let attempt=0;attempt<60;attempt++){
@@ -56,6 +74,7 @@ async function contextFor(viewport,mode="full"){
         }));
     }
     await context.route("**/data/mumbai-context.json",route=>route.fulfill({status:404,body:"Local fixture only"}));
+    if(mode==="reviewed-raster")await context.route("**/data/scene-assets.json",route=>route.fulfill({contentType:"application/json",body:JSON.stringify(rasterFixture)}));
     await context.route("**/data/public-geography/**",route=>{
         if(mode==="no-vectors")return route.abort();
         const url=new URL(route.request().url());
@@ -67,6 +86,7 @@ async function contextFor(viewport,mode="full"){
     await context.route("https://tile.openstreetmap.org/**",route=>route.fulfill({status:403,body:"Blocked"}));
     const page=await context.newPage(),errors=[];
     page.on("pageerror",error=>errors.push(error.message));
+    page.on("console",message=>{if(message.type()==="error"&&/THREE\.WebGLProgram|Shader Error|VALIDATE_STATUS/.test(message.text()))errors.push(message.text());});
     await page.goto(base+"report.html?category=R01");
     await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&
         !document.querySelector("#map-status")?.textContent.startsWith("Loading"));
@@ -87,6 +107,10 @@ try{
         assert.match(await page.locator("#map-status").textContent(),/Verified OSM vector snapshot/);
         assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
+        await page.locator("#report-scene-style").selectOption("mono");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"mono");
+        await page.locator("#report-scene-style").selectOption("focus");
         assert.equal(await page.locator("#map > canvas").count(),1);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
@@ -170,6 +194,14 @@ try{
         assert.equal(await page.locator("#note").inputValue(),"Synthetic draft retained across map modes");
         await test.verify();
     }
+    const rasterTest=await contextFor({width:800,height:1100},"reviewed-raster");
+    assert.equal(await rasterTest.page.locator("#map").getAttribute("data-mode"),"3d");
+    assert.equal(await rasterTest.page.locator("#map").getAttribute("data-terrain"),"reviewed-ground");
+    assert.equal(await rasterTest.page.locator("#map").getAttribute("data-imagery"),"reviewed");
+    assert.match(await rasterTest.page.locator("#report-scene-attribution").textContent(),/Fixture only/);
+    await rasterTest.page.locator("#report-scene-style").selectOption("natural");
+    await rasterTest.page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await rasterTest.verify();
     const blocked=await contextFor({width:390,height:844},"no-webgl");
     assert.equal(await blocked.page.locator("#map").getAttribute("data-mode"),"2d");
     assert.match(await blocked.page.locator("#report-map-fallback").textContent(),/unavailable/);
