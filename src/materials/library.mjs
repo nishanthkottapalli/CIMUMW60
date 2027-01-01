@@ -1,0 +1,108 @@
+/** PBR materials with uniform-driven ArcGIS-inspired colour mixing.
+ * Procedural patterns are illustrative, never claims about actual façades.
+ */
+import {COLOURS} from "../map-style.mjs";
+import {makeWardMask} from "./ward-mask.mjs";
+
+export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5});
+const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
+    vegetation:"#6b9567",water:"#508398",tree:"#517e46","tree-trunk":"#826a49",ground:"#bdc4b0"};
+const vertexCommon=`
+varying vec3 vUrbanPosition;
+varying vec3 vUrbanNormal;
+varying vec2 vUrbanUv;
+`;
+const fragmentCommon=`
+varying vec3 vUrbanPosition;
+varying vec3 vUrbanNormal;
+varying vec2 vUrbanUv;
+uniform sampler2D uWardMask;
+uniform sampler2D uSatellite;
+uniform vec4 uMapExtent;
+uniform vec4 uImageExtent;
+uniform float uHasImagery;
+uniform float uContextVisible;
+uniform float uExterior;
+uniform float uGround;
+uniform float uBuilding;
+uniform float uSurface;
+uniform int uSceneMode;
+uniform vec3 uTint;
+float grey(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
+vec2 geoUv(vec2 p,vec4 b) { return (p-b.xy)/(b.zw-b.xy); }
+bool withinUv(vec2 uv) { return all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))); }
+`;
+const colourFragment=`
+vec2 maskUV=geoUv(vUrbanPosition.xz,uMapExtent);
+float ward=withinUv(maskUV)?step(.5,texture2D(uWardMask,maskUV).r):0.;
+if(uGround>.5 && uContextVisible<.5 && ward<.5)discard;
+vec3 c=diffuseColor.rgb;
+vec2 imageUV=geoUv(vUrbanPosition.xz,uImageExtent);
+// Satellite RGB is only broad horizontal land/water context. Never a facade texture.
+if(uSurface>.5 && uHasImagery>.5 && withinUv(imageUV)) {
+    c=mix(c,texture2D(uSatellite,imageUV).rgb,.65);
+}
+if(uBuilding>.5 && abs(vUrbanNormal.y)<.45) {
+    vec2 cell=fract(vUrbanUv/vec2(3.,3.));
+    vec2 aa=max(fwidth(vUrbanUv/vec2(3.,3.)),vec2(.003));
+    float windowMask=smoothstep(.19-aa.x,.19+aa.x,cell.x)*(1.-smoothstep(.78-aa.x,.78+aa.x,cell.x))
+        *smoothstep(.28-aa.y,.28+aa.y,cell.y)*(1.-smoothstep(.79-aa.y,.79+aa.y,cell.y));
+    float detail=1.-smoothstep(.08,.45,max(aa.x,aa.y));
+    c=mix(c,vec3(.12,.19,.23),windowMask*detail*.78);
+}
+if(uSceneMode==0) {
+    float focus=uGround>.5?ward:1.-uExterior;
+    vec3 context=mix(vec3(grey(c)),vec3(.48,.55,.58),.40);
+    c=mix(context,c,focus);
+}else if(uSceneMode==2)c=grey(c)*uTint;
+else if(uSceneMode==3)c*=uTint;
+else if(uSceneMode==4)c=uTint;
+else if(uSceneMode==5)c=vec3(grey(c));
+diffuseColor.rgb=c;
+`;
+
+function satelliteTexture(T,world,imagery){
+    if(!imagery)return null;
+    const rgba=new Uint8Array(imagery.width*imagery.height*4);
+    for(let i=0,j=0;i<imagery.bytes.length;i+=3,j+=4){
+        rgba[j]=imagery.bytes[i];rgba[j+1]=imagery.bytes[i+1];rgba[j+2]=imagery.bytes[i+2];rgba[j+3]=255;
+    }
+    const texture=new T.DataTexture(rgba,imagery.width,imagery.height,T.RGBAFormat);
+    texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearFilter;texture.magFilter=T.LinearFilter;
+    texture.needsUpdate=true;
+    const [w,s,e,n]=imagery.bbox,[minX,minZ]=world.projection.toWorld([w,n]),[maxX,maxZ]=world.projection.toWorld([e,s]);
+    return {texture,extent:[minX,minZ,maxX,maxZ]};
+}
+export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
+    const mask=makeWardMask(T,world,terrain.extent);
+    const satellite=satelliteTexture(T,world,imagery);
+    const mode={value:SCENE_MODES[initialMode]??0};
+    const contextVisible={value:world.contextGround?1:0};
+    const materials=new Map();
+    function get(layer,exterior=false){
+        const key=layer+":"+exterior;
+        if(materials.has(key))return materials.get(key);
+        const material=new T.MeshStandardMaterial({color:PALETTE[layer]||COLOURS[layer]||"#aeb8b7",
+            side:T.DoubleSide,roughness:layer==="water"?.38:.86,metalness:0});
+        const uniforms={
+            uWardMask:{value:mask},uSatellite:{value:satellite?.texture||mask},
+            uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},
+            uHasImagery:{value:satellite?1:0},uContextVisible:contextVisible,uExterior:{value:exterior?1:0},
+            uGround:{value:layer==="ground"?1:0},uBuilding:{value:layer==="building"?1:0},
+            uSurface:{value:["ground","landuse","vegetation","water"].includes(layer)?1:0},
+            uSceneMode:mode,uTint:{value:new T.Color("#8eb5c5")}
+        };
+        material.onBeforeCompile=shader=>{
+            Object.assign(shader.uniforms,uniforms);
+            shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\n"+vertexCommon)
+                .replace("#include <begin_vertex>","#include <begin_vertex>\nvUrbanPosition=(modelMatrix*vec4(transformed,1.)).xyz;\nvUrbanUv=uv;\nvUrbanNormal=normal;");
+            shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\n"+fragmentCommon)
+                .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
+        };
+        material.customProgramCacheKey=()=>"cw60-urban-material-v1";
+        materials.set(key,material);return material;
+    }
+    return {get,setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},
+        setContextVisible(visible){contextVisible.value=visible&&world.contextGround?1:0;},
+        dispose(){for(const material of materials.values())material.dispose();mask.dispose();satellite?.texture.dispose();}};
+}
