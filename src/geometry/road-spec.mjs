@@ -1,4 +1,5 @@
 /** Shared road styling. The geographic centreline is never changed by styling. */
+import {roadSurfaceClass} from "../materials/surface-classes.mjs";
 const FOOT=new Set(["footway","path","pedestrian","steps","cycleway","bridleway"]);
 const DEFAULT_WIDTH={motorway:12,trunk:11,primary:10,secondary:8,tertiary:7,
     residential:5.5,unclassified:5.5,service:3.5,living_street:4,track:3,
@@ -24,7 +25,7 @@ export function roadSpec(tags={},layer=null){
     const major=/^(motorway|trunk|primary|secondary|tertiary)(?:_link)?$/.test(kind);
     const unpaved=["unpaved","gravel","ground","dirt","sand","earth","compacted","fine_gravel"].includes(tags.surface);
     return {kind,width:explicit??estimate,widthSource:explicit!==null?"Mapped width":hasLanes&&!foot?"Lane-based estimate":"Class-based estimate",
-        foot,underground,bridge,construction,major,unpaved,
+        foot,underground,bridge,construction,major,unpaved,surface:roadSurfaceClass(tags,foot,unpaved,construction),
         // A small rendering offset for overlapping surfaces; not bridge elevation.
         displayOffset:bridge?.18:major?.12:.09,
         material:foot?"footpath":construction?"road-construction":unpaved?"road-unpaved":major?"road-major":"road-local"};

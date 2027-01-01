@@ -26,6 +26,8 @@ const SHELL = [
     "./src/geometry/building-roofs.mjs",
     "./src/geometry/building-parts.mjs",
     "./src/materials/building-palette.mjs",
+    "./src/materials/surface-classes.mjs",
+    "./src/materials/surface-textures.mjs",
     "./src/geometry/terrain.mjs",
     "./src/geometry/vegetation.mjs",
     "./src/geometry/botanical-mesh.mjs",

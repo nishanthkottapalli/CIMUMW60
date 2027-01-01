@@ -58,7 +58,7 @@ export function buildingMeshes(T,polygon,project,tags,terrain) {
     // Cap elevated building parts from below as well. No invented support columns.
     if(spec.base>0)cap(T,plan.rings,ground,()=>spec.base,roofs,roofUV,false);
     const items=[];
-    if(walls.length)items.push({geometry:meshGeometry(T,walls,wallUV,appearance.wallColour),material:appearance.material});
-    if(roofs.length)items.push({geometry:meshGeometry(T,roofs,roofUV,appearance.roofColour),material:"building-roof"});
+    if(walls.length)items.push({geometry:meshGeometry(T,walls,wallUV,appearance.wallColour),material:appearance.material,texture:appearance.textures.wall});
+    if(roofs.length)items.push({geometry:meshGeometry(T,roofs,roofUV,appearance.roofColour),material:"building-roof",texture:appearance.textures.roof});
     return {items,spec,roof:plan.kind,roofFallback:plan.fallback,appearance};
 }
