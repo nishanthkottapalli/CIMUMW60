@@ -105,7 +105,7 @@ export function query(b) {
     return "[out:json][timeout:90];(" + ["highway", "building", "building:part", "landuse", "leisure", "natural", "waterway", "barrier", "amenity", "shop", "tourism", "public_transport", "railway", "historic", "place"].map(t => 'nwr["' + t + '"](' + box + ');').join("") + ");(._;>;);out body;";
 }
 function layers(t) {
-    if (t.building && t.building !== "no" || t["building:part"]) return "building";
+    if (t.building && t.building !== "no" || t["building:part"]&&t["building:part"]!=="no") return "building";
     if (t.highway) return ["footway", "path", "pedestrian", "steps", "cycleway"].includes(t.highway) ? "footpath": "road";
     if (t.natural === "water" || t.waterway) return "water";
     if (["tree","tree_row"].includes(t.natural)) return "tree";
@@ -237,7 +237,11 @@ export function parseOSM(raw, ward) {
             type: "MultiPolygon",
             coordinates: polys
         });
-        for (const m of e.members) if (m.type === "way" && layers(ws.get(m.ref)?.tags || {}) === layers(e.tags)) consumed.add(m.ref);
+        for (const m of e.members) if (m.type === "way" && layers(ws.get(m.ref)?.tags || {}) === layers(e.tags)) {
+            const tags=ws.get(m.ref)?.tags||{};
+            // A part with its own vertical geometry is not the parent outline.
+            if(!(tags["building:part"]&&tags["building:part"]!=="no"&&!e.tags["building:part"]))consumed.add(m.ref);
+        }
     });
     for (const e of ws.values()) if (layers(e.tags || {}) && !consumed.has(e.id)) attempt(e, () => {
         const r = coords(e.nodes);

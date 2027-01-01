@@ -1,6 +1,7 @@
 /** Presentation geography: do not mutate the acquisition snapshot or report coordinates. */
 import {bounds, points, parts, lines, membership, buffered} from "./geography.mjs";
 import {regionExtent} from "./mumbai-context.mjs";
+import {physicalBuildings} from "./geometry/building-parts.mjs";
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const equal=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-10;
@@ -114,7 +115,8 @@ export function contextualWardWorld(world,boolean){
         }
     }
     const ground=boolean.difference([rect(extent)],boundary);
-    return {...interior,contextFeatures,contextBounds:extent,contextExtended:extended,
+    const architecture=physicalBuildings(world,boolean,local,localOutside,contextFeatures.filter(f=>f.properties.regional));
+    return {...interior,architecture,contextFeatures,contextBounds:extent,contextExtended:extended,
         contextGround:ground.length?{type:"MultiPolygon",coordinates:ground}:null};
 }
 export async function wardDisplayWorld(world){

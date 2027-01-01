@@ -72,10 +72,16 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         const mesh=new T.Mesh(g,materials.get("ground"));
         scene.add(mesh);return mesh;
     });
-    const features=makeBatches(T,world,key=>materials.get(key),groupFor,false,terrain);
+    // The 3D building catalogue preserves full source footprints across the
+    // electoral wall. The 2D renderer still uses clipped geography.
+    const interiorRows=world.architecture?[...world.vectors.features.filter(f=>f.properties.layer!=="building"),...world.architecture.interior]:world.vectors.features;
+    const contextRows=world.architecture?[...(world.contextFeatures||[]).filter(f=>f.properties.layer!=="building"),...world.architecture.context]:(world.contextFeatures||[]);
+    const features=makeBatches(T,{...world,vectors:{features:interiorRows}},key=>materials.get(key),groupFor,false,terrain);
     const contextObjects=[];
-    if(world.contextFeatures?.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
+    if(contextRows.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:contextRows}},
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
+    element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
+    element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
     const nonReportableObjects=new Set(contextObjects);
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
     element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
@@ -264,7 +270,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         const visible = features.filter(mesh => mesh.parent.visible);
         // Exterior buildings and ground are visible occluders, not pickable
         // issue assets. Do not click through them to hidden ward geometry.
-        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible)], false)[0];
+        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible)], false)
+            .find(candidate=>layers.context!==false||insideDisplayWard(world,projection.toGeo([candidate.point.x,candidate.point.z])));
         if (hit && !nonReportableObjects.has(hit.object) && insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z]))) {
             selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
         }
