@@ -74,7 +74,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             // Tagged OSM junctions and footprint nodes are not buildings/roads.
             if(["road","footpath","building"].includes(layer))continue;
             if(layer==="tree")continue; // added by the shared instanced tree catalogue
-            else if(tags.kind!=="road_label"){
+            else if(layer!=="poi"&&tags.kind!=="road_label"){
                 const mesh=new T.SphereGeometry(layer==="poi"?1.2:.8,8,6);
                 mesh.translate(x,terrain.sample(x,z)+1.2,z);add(mesh,layer,feature,material);
             }

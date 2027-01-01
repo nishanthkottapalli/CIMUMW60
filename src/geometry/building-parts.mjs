@@ -66,8 +66,9 @@ export function reconcileBuildingParts(features,boolean) {
             }
         }catch(error){
             if(warnings.length<30)warnings.push("Part reconciliation: "+outline.feature.id);
-            // Do not add the full parent on top of known parts if boolean
-            // geometry fails. Preserve parts and disclose the missing envelope.
+            // Retain the source outline on numerical failure. The exterior
+            // face resolver hides overlaps; dropping the entire parent loses buildings.
+            result.push(outline.feature);
         }
     }
     return {features:result,stats:{outlines:outlines.length,parts:volumes.length,replaced,partial,unassigned:volumes.length-[...assigned.values()].reduce((n,p)=>n+p.length,0),warnings}};

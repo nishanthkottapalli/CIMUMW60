@@ -51,7 +51,9 @@ export function buildingMeshes(T,polygon,project,tags,terrain,identity="") {
             const ah=ground+plan.heightAt(a),bh=ground+plan.heightAt(b);
             const p=[a[0],base,a[1]],q=[b[0],base,b[1]],r=[b[0],bh,b[1]],s=[a[0],ah,a[1]];
             // UV.x is metres; UV.y is floor units, so windows align with levels.
-            const u=distance+facadePhase,v=distance+length+facadePhase,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
+            // Fit an integral number of representative bays to each wall;
+            // no partial window from the adjacent wall wraps around a corner.
+            const u=facadePhase,v=facadePhase+Math.max(1,Math.round(length/3))*3,va=(ah-base)/spec.floorPitch,vb=(bh-base)/spec.floorPitch;
             appendTriangle(walls,wallUV,p,r,q,[u,0],[v,vb],[v,0]);
             appendTriangle(walls,wallUV,p,s,r,[u,0],[u,va],[v,vb]);
             distance+=length;
