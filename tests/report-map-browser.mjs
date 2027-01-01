@@ -67,6 +67,7 @@ async function contextFor(viewport,mode="full"){
     await context.route("https://tile.openstreetmap.org/**",route=>route.fulfill({status:403,body:"Blocked"}));
     const page=await context.newPage(),errors=[];
     page.on("pageerror",error=>errors.push(error.message));
+    page.on("console",message=>{if(message.type()==="error"&&/THREE\.WebGLProgram|Shader Error|VALIDATE_STATUS/.test(message.text()))errors.push(message.text());});
     await page.goto(base+"report.html?category=R01");
     await page.waitForFunction(()=>document.querySelector("#retry-map")?.disabled===false&&
         !document.querySelector("#map-status")?.textContent.startsWith("Loading"));
@@ -87,6 +88,10 @@ try{
         assert.match(await page.locator("#map-status").textContent(),/Verified OSM vector snapshot/);
         assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
         assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"focus");
+        await page.locator("#report-scene-style").selectOption("mono");
+        assert.equal(await page.locator("#map").getAttribute("data-scene-mode"),"mono");
+        await page.locator("#report-scene-style").selectOption("focus");
         assert.equal(await page.locator("#map > canvas").count(),1);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         assert.equal(await page.locator("#map").getAttribute("data-bearing"),"68");
@@ -135,8 +140,9 @@ try{
         assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
-        assert.ok(await page.locator("#map .leaflet-ward-context-pane canvas").count()>0);
-        // A pending Canvas redraw must not survive switching renderer.
+        assert.ok(await page.locator("#map .leaflet-ward-context-pane svg path").count()>0);
+        assert.equal(await page.locator("#map .leaflet-ward-context-pane canvas").count(),0);
+        // Exercise SVG redraw and disposal before switching renderer.
         await page.locator("#map-zoom-in").click();
         await page.locator("#fit").click();
         await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});

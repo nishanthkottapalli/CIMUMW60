@@ -6,8 +6,11 @@ import { SOURCE_REVISION, publishedBoundary } from "../src/public-geography.mjs"
 import { validatePublication } from "../src/publication.mjs";
 import {FILES,readRelease,validateRelease} from "../src/geographic-release.mjs";
 import {validateRegionalSnapshot} from "../src/mumbai-context.mjs";
+import {SCENE_MODULES} from "./scene-files.mjs";
+import {validateSceneAssets} from "../src/scene/assets.mjs";
 
 const allowed = new Set([
+    ...SCENE_MODULES, "data/scene-assets.json",
     ".nojekyll", "index.html", "report.html", "service-worker.js",
     "styles/public.css", "styles/map-controls.css",
     "src/public-app.mjs", "src/intake-config.mjs", "src/maps.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs",
@@ -36,6 +39,10 @@ async function walk(directory) {
 }
 
 await walk("_site");
+const sceneAssets=JSON.parse(await fs.readFile("_site/data/scene-assets.json","utf8"));
+await validateSceneAssets(sceneAssets);
+assert.deepEqual(sceneAssets,JSON.parse(await fs.readFile("scene-assets/current.json","utf8")));
+console.log("Verified scene assets: "+sceneAssets.status);
 const regional=await validateRegionalSnapshot(JSON.parse(await fs.readFile("_site/data/mumbai-context.json","utf8")));
 console.log(regional?"Verified regional context: "+JSON.stringify(regional.count):"Regional context unavailable; local fallback only");
 if(process.env.CIMUMW60_BOUNDARY_REDISTRIBUTION_CONFIRMED!=="1")await assert.rejects(fs.access("_site/data/ward60-boundary.json"),/ENOENT/);

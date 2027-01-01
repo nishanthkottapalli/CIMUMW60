@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { buildEvaluation } from "./build-evaluation.mjs";
 import { buildGeography } from "./build-geography.mjs";
+import { SCENE_MODULES } from "./scene-files.mjs";
+import { validateSceneAssets, MAX_ASSET_BYTES } from "../src/scene/assets.mjs";
 import { validatePublication } from "../src/publication.mjs";
 import { publishedBoundary } from "../src/public-geography.mjs";
 import {validateRegionalSnapshot,unavailableRegion} from "../src/mumbai-context.mjs";
@@ -39,6 +41,7 @@ if (publicBuild) {
     await fs.writeFile(path.join(output, "index.html"), html);
     await copy("public/service-worker.js", path.join(output, "service-worker.js"));
     for (const file of [
+        ...SCENE_MODULES,
         "styles/public.css", "styles/map-controls.css", "src/public-app.mjs",
         "src/maps.mjs", "src/ward-display.mjs", "src/report-picker.mjs", "src/leaflet-map.mjs", "src/three-map.mjs",
         "src/map-camera.mjs", "src/map-style.mjs", "src/map-navigation.mjs",
@@ -59,6 +62,12 @@ if (publicBuild) {
     await fs.writeFile(path.join(output,"data/publication.json"),JSON.stringify(publication,null,2)+"\n");
     await buildEvaluation(output);
     await buildGeography(output);
+    const sceneFile="scene-assets/current.json";
+    const sceneStat=await fs.lstat(sceneFile);
+    if(!sceneStat.isFile()||sceneStat.isSymbolicLink()||sceneStat.size>MAX_ASSET_BYTES)throw Error("Invalid scene asset release file");
+    const sceneAssets=JSON.parse(await fs.readFile(sceneFile,"utf8"));
+    await validateSceneAssets(sceneAssets);
+    await fs.writeFile(path.join(output,"data/scene-assets.json"),JSON.stringify(sceneAssets));
     let regional=unavailableRegion();
     try{regional=JSON.parse(await fs.readFile("build/mumbai-context.json","utf8"));await validateRegionalSnapshot(regional);}catch(error){if(error.code!=="ENOENT")throw error;}
     await fs.writeFile(path.join(output,"data/mumbai-context.json"),JSON.stringify(regional));

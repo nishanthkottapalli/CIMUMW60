@@ -3,6 +3,7 @@
  * field observation controllers and the private MLOps exchange.
  */
 import { leafletMap, threeMap } from "./maps.mjs";
+import {loadSceneAssets} from "./scene/assets.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import {loadMumbaiContext,attachMumbaiContext} from "./mumbai-context.mjs";
 import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
@@ -19,6 +20,7 @@ const state = {
     page: "map",
     mode: "2d",
     preferredMode: "3d",
+    sceneMode: "focus",
     fallbackReason: "",
     map: null,
     world: null,
@@ -159,6 +161,7 @@ function updateControls() {
     $("mode3d").setAttribute("aria-pressed", String(state.mode === "3d"));
     $("mode3d").disabled = state.loading || !state.world || state.world.boundaryOnly;
     $("mode2d").disabled = state.loading;
+    $("scene-style").disabled=state.loading||state.mode!=="3d";
     $("map-fallback").hidden = !state.fallbackReason;
     $("map-fallback").textContent = state.fallbackReason;
     for (const id of ["map-zoom-in", "map-zoom-out", "map-fit", "map-north", "map-rotate-left", "map-rotate-right", "map-tilt"]) {
@@ -177,7 +180,7 @@ async function renderMap(preserveView = false) {
     $("map").replaceChildren();
 
     const options = {
-        view,
+        view,sceneMode:state.sceneMode,
         onViewChange: navigation.update,
         onContextLost: () => {
             if (state.mode !== "3d") return;
@@ -206,6 +209,10 @@ async function renderMap(preserveView = false) {
     renderHotspotPins();
     $("engine").textContent = state.map.label;
     $("tile-credit").hidden = !(state.world?.vectors.tileDerived||(state.world?.contextExtended&&state.world.regionalContext?.tileDerived));
+    const raster=state.world?.sceneAssets;
+    const status=$("scene-data-status");
+    status.textContent=state.mode==="3d"?[( $("map").dataset.terrain==="reviewed-ground"?"Reviewed terrain":"Flat ground"),raster?.imagery?"Reviewed satellite colour":"Illustrative materials"].join(" · "):"2D vector map";
+    $("scene-attribution").textContent=[raster?.terrain?.source.attribution,raster?.imagery?.source.attribution].filter(Boolean).join(" · ");
     updateControls();
 }
 
@@ -239,10 +246,10 @@ async function loadMap() {
         status("Loading real roads and buildings", true);
 
         // Load both sources concurrently but never render an unclipped extract.
-        const [boundary,snapshot,release,region]=await Promise.all([
+        const [boundary,snapshot,release,region,sceneAssets]=await Promise.all([
             state.boundary ? Promise.resolve(state.boundary) : loadPublishedBoundary({offlineOnly}).catch(()=>null),
             loadPublishedSnapshot({offlineOnly,refresh:true}).catch(error=>{console.warn("OSM acquisition:",error.message);return null;}),
-            readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null)
+            readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null),loadSceneAssets()
         ]);
         state.boundary=boundary;
         state.snapshot=snapshot;
@@ -255,6 +262,7 @@ async function loadMap() {
                 state.world=await wardDisplayWorld(attachMumbaiContext(mergeApprovedGeography(raw,release),region));
             }catch(error){console.warn("Ward display:",error.message);if(release?.state==="published")state.world=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));}
         }
+        if(state.world)state.world={...state.world,sceneAssets};
         if(state.selection&&!insideDisplayWard(state.world,state.selection))clearSelection();
         state.mode="2d";
         await renderMap(false);
@@ -455,6 +463,7 @@ function bind() {
     document.querySelector(".brand").onclick = event => { event.preventDefault(); showPage("map"); };
     $("mode2d").onclick = () => changeMode("2d");
     $("mode3d").onclick = () => changeMode("3d");
+    $("scene-style").onchange=()=>{state.sceneMode=$("scene-style").value;state.map?.setSceneMode?.(state.sceneMode);};
     $("load-vectors").onclick = loadMap;
     $("restore-layers").onclick = () => {
         state.layers = defaultLayers();

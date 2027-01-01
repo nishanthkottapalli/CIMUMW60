@@ -1,5 +1,6 @@
 /** Shared-engine report location picker. No raw report data is uploaded here. */
 import { leafletMap, threeMap } from "./maps.mjs";
+import {loadSceneAssets} from "./scene/assets.mjs";
 import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import {loadMumbaiContext,attachMumbaiContext} from "./mumbai-context.mjs";
 import {readRelease,mergeApprovedGeography} from "./geographic-release.mjs";
@@ -45,10 +46,11 @@ function catalogue(world) {
 
 export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,onBusy=()=>{}}) {
     let renderer=null,world=null,mode=null,preferredMode="3d",loading=false,switching=false;
-    let reason="",epoch=0,names=[];
+    let reason="",epoch=0,names=[],sceneMode="focus";
     const navigation=createMapNavigation(()=>renderer);
     const element=$("map");
     navigation.bind();
+    $("report-scene-style").onchange=()=>{sceneMode=$("report-scene-style").value;renderer?.setSceneMode?.(sceneMode);};
 
     function controls() {
         const busy=loading||switching;
@@ -57,6 +59,8 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         $("place-search").placeholder=names.length?"Find a mapped street or place":"No mapped names in this extract";
         $("report-mode3d").disabled=busy||!world||world.boundaryOnly;
         $("report-mode2d").disabled=busy||!renderer;
+        $("report-scene-style").disabled=busy||mode!=="3d";
+        $("report-scene-attribution").textContent=[world?.sceneAssets?.terrain?.source.attribution,world?.sceneAssets?.imagery?.source.attribution].filter(Boolean).join(" · ");
         $("report-mode3d").setAttribute("aria-pressed",String(mode==="3d"));
         $("report-mode2d").setAttribute("aria-pressed",String(mode==="2d"));
         $("report-engine").textContent=busy?"Opening map…":renderer?.label||"Map unavailable";
@@ -100,7 +104,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                 let lost=false;
                 try{
                     renderer=await threeMap(element,world,choose,{
-                        view,reportPicker:true,selectionColour:"#c3362d",onViewChange:navigation.update,
+                        view,reportPicker:true,sceneMode,selectionColour:"#c3362d",onViewChange:navigation.update,
                         onContextLost:()=>{
                             if(stamp!==epoch)return;
                             lost=true;
@@ -139,14 +143,15 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         const previous=renderer?.getView();
         try {
             const offlineOnly=!navigator.onLine;
-            const [boundary,snapshot,release,region]=await Promise.all([
+            const [boundary,snapshot,release,region,sceneAssets]=await Promise.all([
                 loadPublishedBoundary({offlineOnly}).catch(()=>null),
-                loadPublishedSnapshot({offlineOnly}).catch(()=>null),readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null)
+                loadPublishedSnapshot({offlineOnly}).catch(()=>null),readRelease().catch(()=>null),loadMumbaiContext({offlineOnly}).catch(()=>null),loadSceneAssets()
             ]);
             let parsed=null;
             if(snapshot&&boundary){try{parsed=await wardDisplayWorld(attachMumbaiContext(mergeApprovedGeography(snapshotWorld(snapshot,boundary),release),region));}catch{}}
             if(!parsed&&boundary)parsed=await wardDisplayWorld(mergeApprovedGeography(boundaryWorld(boundary),release));
             world=reportGeometry(parsed);
+            if(world)world={...world,sceneAssets};
             names=catalogue(world);
             element.dataset.vectorCount=String(world?.vectors.features.length||0);
             element.dataset.pointCount=String(parsed?.vectors.features.filter(f=>f.geometry.type==="Point").length||0);
