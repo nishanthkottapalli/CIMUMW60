@@ -2,6 +2,7 @@ import { COLOURS, defaultLayers, markerColour, featureName, createMapLabels, isV
 import { roadPixelStyle,roadSpec } from "./geometry/road-spec.mjs";
 import { clamp, leafletResolution, leafletZoom } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
+import {rectangleFootprint} from "./spatial/visible-area.mjs";
 
 const toLatLng = point => [point[1], point[0]];
 const toGeo = point => [point.lng, point.lat];
@@ -220,6 +221,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     return {
         label: "Leaflet 2D",
         getView,
+        getViewFootprint(){if(disposed||!element.clientWidth||!element.clientHeight)return null;const b=map.getBounds();return rectangleFootprint(b.getWest(),b.getSouth(),b.getEast(),b.getNorth());},
         setView,
         setLayers,
         setSelection,

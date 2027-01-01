@@ -73,14 +73,14 @@ export function createPublicBoard(onHotspots,onLocate=()=>{}) {
             if(!response.ok)throw Error("Publication unavailable");
             snapshot=validatePublication(await response.json());
             filters(snapshot.observations);render();
-            onHotspots(snapshot.hotspots);
+            onHotspots(snapshot.hotspots,snapshot.state);
         }catch {
             snapshot=null;
             $("board-heading").textContent="Publication unavailable";
             $("board-note").textContent="The reviewed snapshot could not be loaded. No counts are assumed.";
             $("publication-cases").hidden=true;
             document.querySelectorAll(".board-metrics strong").forEach(item=>item.textContent="—");
-            onHotspots([]);
+            onHotspots([],"unavailable");
         }finally{loading=false;$("refresh-board").disabled=false;}
     }
     for(const id of ["board-filter","board-category","board-office"])$(id).onchange=render;

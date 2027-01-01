@@ -1,6 +1,11 @@
 /** Explicit public scene allowlist; no private source rasters or review logs. */
 export const SCENE_MODULES=[
     "src/scene/assets.mjs",
+    "src/spatial/visible-area.mjs",
+    "src/spatial/spatial-index.mjs",
+    "src/spatial/view-statistics.mjs",
+    "src/spatial/overview.mjs",
+    "src/spatial/view-panel.mjs",
     "src/scene/lighting.mjs",
     "src/scene/boundary.mjs",
     "src/geometry/elevation.mjs",
