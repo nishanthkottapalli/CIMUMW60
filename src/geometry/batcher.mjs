@@ -65,9 +65,11 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             if(road&&!road.foot&&!road.construction&&roadWidth>2){
                 // All road casings in a tier lie below the carriageway fill,
                 // rather than fighting with the adjoining street at a junction.
-                add(roadGeometry(T,line,project,roadWidth,depthStyle(edge).offset,terrain),layer,feature,edge);
-                add(roadGeometry(T,line,project,Math.max(.5,roadWidth-.35),y,terrain),layer,feature,surface);
-            }else add(roadGeometry(T,line,project,roadWidth,y,terrain),layer,feature,surface);
+                // Preserve the specified carriageway width; the understated
+                // cartographic casing is outside it, not subtracted from it.
+                add(roadGeometry(T,line,project,roadWidth+.24,depthStyle(edge).offset,terrain,{roundCaps:true}),layer,feature,edge);
+                add(roadGeometry(T,line,project,roadWidth,y,terrain,{roundCaps:true}),layer,feature,surface);
+            }else add(roadGeometry(T,line,project,roadWidth,y,terrain,{roundCaps:!!road}),layer,feature,surface);
         }
 
         if (geometry.type === "Point") {

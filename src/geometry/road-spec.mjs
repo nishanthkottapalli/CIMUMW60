@@ -2,8 +2,9 @@
 import {roadSurfaceClass} from "../materials/surface-classes.mjs";
 const FOOT=new Set(["footway","path","pedestrian","steps","cycleway","bridleway"]);
 const DEFAULT_WIDTH={motorway:12,trunk:11,primary:10,secondary:8,tertiary:7,
-    residential:5.5,unclassified:5.5,service:3.5,living_street:4,track:3,
+    residential:5.5,unclassified:5.5,minor:5.5,service:3.5,living_street:4,track:3,
     motorway_link:5,trunk_link:5,primary_link:4.5,secondary_link:4.5,tertiary_link:4};
+const FOOT_WIDTH={pedestrian:5,footway:1.8,path:1.8,steps:1.5,cycleway:2.5,bridleway:2.5};
 export const footHighway=kind=>FOOT.has(kind);
 export function mappedWidth(value){
     const m=String(value??"").trim().match(/^(\d+(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet)?$/i);
@@ -14,11 +15,11 @@ export function mappedWidth(value){
 export function roadSpec(tags={},layer=null){
     const kind=String(tags["area:highway"]||tags.highway||"road").toLowerCase();
     const foot=layer==="footpath"||FOOT.has(kind);
-    const explicit=mappedWidth(tags.width)??mappedWidth(tags["width:carriageway"]);
+    const explicit=mappedWidth(tags["width:carriageway"])??mappedWidth(tags.width);
     const lanes=Number(tags.lanes),hasLanes=Number.isInteger(lanes)&&lanes>0&&lanes<=16;
     const oneWay=["yes","1","-1","true"].includes(String(tags.oneway))||tags.junction==="roundabout";
-    const estimate=foot?1.8:hasLanes?lanes*3:
-        oneWay&&["residential","unclassified","service","living_street"].includes(kind)?3.5:(DEFAULT_WIDTH[kind]??5.5);
+    const estimate=foot?(FOOT_WIDTH[kind]??1.8):hasLanes?lanes*3:
+        oneWay&&["residential","unclassified","minor","service","living_street"].includes(kind)?3.5:(DEFAULT_WIDTH[kind]??5.5);
     const underground=["yes","building_passage","culvert"].includes(String(tags.tunnel))||Number(tags.layer)<0&&tags.covered==="yes";
     const bridge=!!tags.bridge&&tags.bridge!=="no";
     const construction=kind==="construction"||tags.construction==="yes";

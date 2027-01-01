@@ -10,8 +10,8 @@ import {createTextureLibrary} from "./surface-textures.mjs";
 export const SCENE_MODES=Object.freeze({focus:0,natural:1,tint:2,multiply:3,replace:4,mono:5,botanical:6,untextured:7});
 const PALETTE={building:"#c8bdb0",road:"#a3a8a6",footpath:"#b9b6ab",landuse:"#a4ad96",
     vegetation:"#6b9567",mangrove:"#426f48",water:"#508398",tree:"#517e46","tree-conifer":"#3f6842","tree-palm":"#618d46","tree-trunk":"#826a49",ground:"#bdc4b0",
-    "road-major":"#85898b","road-local":"#777d7e","road-edge":"#a3a7a0","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#85898b"};
-const ROAD_COLOURS={"neutral-surface":"#a5a59c",asphalt:"#797e80","road-concrete":"#b3b2a9",pavers:"#ac9f8d",gravel:"#b0a18b"};
+    "road-major":"#85898b","road-local":"#777d7e","road-edge":"#969992","road-unpaved":"#b2a58f","road-construction":"#ad957c","road-area":"#85898b"};
+const ROAD_COLOURS={"neutral-surface":"#a5a59c",asphalt:"#707579","road-concrete":"#b3b2a9",pavers:"#ac9f8d",gravel:"#b0a18b"};
 const vertexCommon=`
 varying vec3 vUrbanPosition;
 varying vec3 vUrbanNormal;
