@@ -44,7 +44,7 @@ async function openContext(options, { blockBoundary = false, corruptCache = fals
         };
     });
     if (blockVectors) await context.route("**/data/public-geography/**", route => route.abort());
-    for (const source of [BOUNDARY_URL, BOUNDARY_MIRROR]) {
+    for (const source of [BOUNDARY_URL, BOUNDARY_MIRROR, "**/data/ward60-boundary.json"]) {
         await context.route(source, route => blockBoundary ? route.abort() : route.fulfill({
             status: 200, contentType: "application/json",
             headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(boundary)
@@ -109,6 +109,7 @@ try {
     assert.match(await page.locator("#engine").textContent(), verifiedSnapshot ? /Three.js/ : /Leaflet/);
     if (verifiedSnapshot) {
         assert.equal(await page.locator("#mode3d").getAttribute("aria-pressed"), "true");
+        assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         await page.locator("#mode2d").click();
         await page.waitForFunction(() => document.querySelector("#engine").textContent.includes("Leaflet") && document.querySelector("#page-map").getAttribute("aria-busy") === "false");
     }
@@ -119,7 +120,11 @@ try {
     await page.waitForFunction(previous => Number(document.querySelector("#map-scale").dataset.resolution) < previous, before);
     await page.locator("#map-fit").click();
     const stage = await page.locator("#map").boundingBox();
-    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+    // A concave ward need not contain the centre of its bounding rectangle.
+    for(const [x,y] of [[.5,.5],[.4,.5],[.6,.5],[.5,.4],[.5,.6],[.4,.4],[.6,.6]]){
+        await page.mouse.click(stage.x+stage.width*x,stage.y+stage.height*y);
+        if(await page.locator("#map-selection-summary").isVisible())break;
+    }
     await page.locator("#map-selection-summary").waitFor({ state: "visible" });
     assert.match(await page.locator("#map-selection-location").textContent(), /\d+\.\d+/);
     await page.locator("#clear-selection").click();
@@ -160,7 +165,7 @@ try {
     }
 
     await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /Raise your voice/);
+    assert.match(await page.locator("#page-civic").textContent(), /Report an issue/);
     assert.equal(await page.locator(".category-item").count(), 21);
     await page.locator("#category-search").fill("Pothole");
     assert.equal(await page.locator(".category-item").count(), 1);
@@ -214,16 +219,18 @@ try {
 
         const missing = await openContext({ viewport: { width: 1280, height: 820 } },
             { blockBoundary: true });
-        assert.match(await missing.page.locator("#geo-label").textContent(), /real OSM vectors.*outline unavailable/);
+        assert.match(await missing.page.locator("#geo-label").textContent(), /Ward outline unavailable/);
         assert.equal(await missing.page.locator('[data-map-layer="boundary"]').count(), 0);
         assert.equal(await missing.page.locator("#load-vectors").isVisible(), true);
-        assert.equal(await missing.page.locator("#mode3d").isEnabled(), true);
-        assert.match(await missing.page.locator("#engine").textContent(), /Three.js/);
-        await missing.page.waitForFunction(() =>
-            document.querySelector("#engine").textContent.includes("Three.js") &&
-            document.querySelector("#map-loading").hidden);
+        assert.equal(await missing.page.locator("#mode3d").isEnabled(), false);
+        assert.match(await missing.page.locator("#engine").textContent(), /Leaflet/);
+        assert.equal(await missing.page.locator("#map").getAttribute("data-ward-boundary"),"unavailable");
+        assert.deepEqual(missing.errors,[]);
+        await missing.context.close();
+        const loss=await openContext({viewport:{width:1280,height:820}});
+        assert.equal(await loss.page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
         // Trigger the actual browser context-loss event on the renderer.
-        const lost = await missing.page.locator("#map canvas").evaluate(canvas => {
+        const lost = await loss.page.locator("#map canvas").evaluate(canvas => {
             const gl = canvas.getContext("webgl2");
             const extension = gl?.getExtension("WEBGL_lose_context");
             if (!extension) return false;
@@ -231,15 +238,15 @@ try {
             return true;
         });
         if (lost) {
-            await missing.page.waitForFunction(() =>
+            await loss.page.waitForFunction(() =>
                 document.querySelector("#engine").textContent.includes("Leaflet") &&
                 document.querySelector("#map-loading").hidden);
         } else {
             throw Error("WebGL context loss could not be exercised");
         }
-        assert.deepEqual(missing.errors, []);
-        await missing.context.close();
-        console.log("Corrupt cache recovery, vector-only rendering and WebGL context-loss recovery passed.");
+        assert.deepEqual(loss.errors, []);
+        await loss.context.close();
+        console.log("Corrupt cache recovery, strict missing-boundary display and WebGL context-loss recovery passed.");
     }
 
     const mobile = await openContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

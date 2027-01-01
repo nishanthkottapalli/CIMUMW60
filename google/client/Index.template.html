@@ -18,33 +18,32 @@
     <main>
         <section class="intro">
             <p class="eyebrow">Citizens' reporting website</p>
-            <h1>Raise your voice.<br>Report a problem.</h1>
-            <p>No app. No login. No name or phone number.</p>
+            <h1>Report an issue</h1>
             <p id="service-status" class="notice" role="status">Connecting to reporting service…</p>
             <button type="button" class="secondary" id="retry-config">Retry connection</button>
         </section>
         <form id="report-form">
             <fieldset id="report-fields" disabled>
                 <section class="step pick-step">
-                    <h2><span>2.</span> Pick</h2>
+                    <h2><span>1.</span> Issue</h2>
                     <div id="category-groups" class="categories"></div>
-                    <p id="category-selection" class="help">Select one of the 21 categories.</p>
+                    <p id="category-selection" class="help">Choose an issue.</p>
                     <div id="extra-fields"></div>
                 </section>
                 <section class="step snap-step">
-                    <h2><span>1.</span> Snap</h2>
+                    <h2><span>2.</span> Evidence</h2>
                     <div id="photo-placeholder" class="photo-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" focusable="false"><use href="#PHOTO"/></svg></div>
-                    <p class="help" id="photo-policy">Pick an issue to enable optional evidence. Do not photograph people, number plates or private details.</p>
+                    <p class="help" id="photo-policy">Choose an issue first. No identifying photos.</p>
                     <div id="photo-controls">
                         <div class="photo-actions">
                             <label class="file-action" data-photo-action="camera">
                                 <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#CAMERA"/></svg>
-                                <span><strong>Take photo</strong><small>Open camera</small></span>
+                                <strong>Take photo</strong>
                                 <input type="file" id="camera-photo" aria-label="Take photo with camera" accept="image/*" capture="environment">
                             </label>
                             <label class="file-action" data-photo-action="upload">
                                 <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#UPLOAD"/></svg>
-                                <span><strong>Upload photo</strong><small>Choose from device</small></span>
+                                <strong>Upload photo</strong>
                                 <input type="file" id="photo" aria-label="Choose an existing photo from your device" accept="image/png,image/jpeg,image/webp">
                             </label>
                         </div>
@@ -63,23 +62,23 @@
                     </div>
                 </section>
                 <section class="step send-step">
-                    <h2><span>3.</span> Send</h2>
-                    <label>Describe what you observed
+                    <h2><span>3.</span> Location &amp; details</h2>
+                    <label>Description
                         <textarea id="note" rows="3" minlength="5" maxlength="1000" required placeholder="Describe the condition, not the people involved."></textarea>
                     </label>
-                    <label>When did you observe it? <input id="observed" type="datetime-local" required></label>
+                    <label>Observed at <input id="observed" type="datetime-local" required></label>
                     <label>Condition
                         <select id="condition"><option value="present">Observed</option><option value="uncertain">Not sure</option></select>
                     </label>
 
-                    <p class="help">Tap the location of the problem, not your home. The approximate ward outline helps you choose. The server independently checks membership.</p>
+                    <p class="help">Pin the issue, not your home. The server independently checks membership.</p>
                     <div class="actions">
                         <button id="locate" type="button" class="secondary">Use my location</button>
                         <button id="centre-pin" type="button" class="secondary">Centre on pin</button>
                         <button id="fit" type="button" class="secondary">Fit Ward 60</button>
                         <button id="retry-map" type="button" class="secondary">Retry map data</button>
                     </div>
-                    <label>Find a mapped street or place <input id="place-search" type="search" autocomplete="off" maxlength="120" disabled placeholder="Loading mapped names…"></label>
+                    <label>Find a place <input id="place-search" type="search" autocomplete="off" maxlength="120" disabled placeholder="Loading mapped names…"></label>
                     <div id="place-results" aria-live="polite"></div>
                     <div id="report-map-mode" class="report-map-mode" role="group" aria-label="Map viewing mode">
                         <button id="report-mode3d" type="button" aria-pressed="false" disabled>3D</button>
@@ -102,16 +101,16 @@
                         <div id="report-attribution" class="report-attribution" hidden>Approximate electoral geography · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a><span id="report-tile-credit" hidden> · OpenFreeMap / OpenMapTiles</span></div>
                     </div>
                     <p id="report-map-fallback" class="help" role="status" hidden></p>
-                    <p id="map-gesture" class="help">Tap to select a location. Drag to pan; pinch or scroll to zoom.</p>
+                    <p id="map-gesture" class="help">Tap to pin · Drag · Pinch</p>
                     <p id="pin-status" class="pin-status" role="status">Tap the map or enter the issue coordinates.</p>
                     <p id="map-status" class="help">Loading available ward geography…</p>
-                    <p class="help">Map uses available geographic vectors, not live raster tiles. GPS is optional and requested only when you press the location button.</p>
+                    
                     <div class="coordinates">
                         <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" required></label>
                         <label>Longitude <input id="lon" type="number" min="-180" max="180" step="any" required></label>
                     </div>
                     <label class="check"><input type="checkbox" id="privacy" required> I confirm the report describes a condition and contains no names, contact information or identifying imagery. My report goes privately to the review team. Nothing is automatically published or sent to an authority.</label>
-                    <p class="help">The service does not ask who you are. Hosting providers may process network metadata. This is not an emergency service.</p>
+                    <p class="help">The service does not ask who you are. Network metadata may be processed. Not for emergencies.</p>
                 </section>
             </fieldset>
             <div class="actions">
@@ -137,7 +136,7 @@
             <p id="lookup-result" role="status"></p>
         </section>
     </main>
-    <footer>CIMUMW60 · Public reporting · v0.5.5</footer>
+    <footer>CIMUMW60 · Public reporting · v0.5.6</footer>
     <script>/* LEAFLET_JS */</script>
     <script>/* SHARED_EDITOR_JS */</script>
     <script>/* REPORT_CLIENT_JS */</script>

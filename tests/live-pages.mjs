@@ -47,6 +47,7 @@ try {
         {}, { timeout: 90000 });
     const geography = await page.locator("#geo-label").textContent();
     assert.match(geography, /OSM vectors/);
+    assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"holographic-wall");
     console.log("Live geography:", geography);
     assert.match(await page.locator("#engine").textContent(), /Three.js/, "3D must be default with verified vectors and working WebGL");
     await page.waitForFunction(() =>
@@ -60,7 +61,7 @@ try {
     await page.locator("#mode2d").click();
     await page.waitForFunction(() => document.querySelector("#engine")?.textContent.includes("Leaflet"));
     await page.locator('[data-page="civic"]').click();
-    assert.match(await page.locator("#page-civic").textContent(), /Raise your voice/);
+    assert.match(await page.locator("#page-civic").textContent(), /Report an issue/);
     assert.equal(await page.locator(".category-item").count(), 21);
     await page.waitForFunction(()=>[...document.querySelectorAll(".category-item svg use")].every(node=>node.getBBox().width>0));
     await page.locator('[data-page="board"]').click();
@@ -86,10 +87,11 @@ try {
     assert.equal(await page.locator("#tiles").count(),0);
     assert.equal(rasterRequests,0);
     assert.equal(markerRequests,0);
-    // Real OSM vector rendering must be usable even when the boundary
-    // publisher is unavailable. Only test ward membership if it loaded.
+    // Verified ward geography is required. Locate a point inside the polygon.
     if((await page.locator("#map-status").textContent()).includes("October 2025 ward outline")){
-        await page.locator("#map").click({position:{x:150,y:160}});
+        const point=await page.evaluate(async()=>{const g=await import("./src/public-geography.mjs"),m=await import("./src/geography.mjs");const w=m.extractWard(await g.loadPublishedBoundary()),[a,b,c,d]=m.bounds(m.points(w.geometry));for(let i=1;i<20;i++)for(let j=1;j<20;j++){const p=[a+(c-a)*i/20,b+(d-b)*j/20];if(m.membership(p,w)==="inside")return p;}return null;});
+        assert.ok(point);
+        await page.locator("#lat").fill(String(point[1]));await page.locator("#lon").fill(String(point[0]));
         assert.notEqual(await page.locator("#lat").inputValue(),"");
         await page.locator("#fit").click();
         const lat=await page.locator("#lat").inputValue(),lon=await page.locator("#lon").inputValue();

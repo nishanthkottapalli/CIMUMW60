@@ -5,6 +5,7 @@
 import { parts, lines, height, width } from "./geography.mjs";
 import { COLOURS, markerColour, defaultLayers } from "./map-style.mjs";
 import { bearing, clamp, fitSpan, panTarget, zoomSpan } from "./map-camera.mjs";
+import { insideDisplayWard } from "./ward-display.mjs";
 
 const DEFAULT_ELEVATION = 65;
 const RADIANS = Math.PI / 180;
@@ -143,13 +144,13 @@ function featureAt(hit) {
 }
 
 export async function threeMap(element, world, selectPoint, options = {}) {
-    if (!world || world.boundaryOnly) throw Error("Load road and building vectors before opening 3D");
+    if (!world?.ward || !world.wardClipped || world.boundaryOnly) throw Error("Load road and building vectors before opening 3D");
 
     const T = await import("../vendor/three/three.module.js");
     const scene = new T.Scene();
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    scene.background = new T.Color("#eeeeef");
+    scene.background = new T.Color("#101c27");
     scene.add(new T.HemisphereLight(0xffffff, 0x929292, 1.65));
     const sun = new T.DirectionalLight(0xffffff, 1.85);
     sun.position.set(200, 350, 150);
@@ -191,24 +192,47 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const [east, south] = projection.toWorld([world.bounds[2], world.bounds[1]]);
     const extentWidth = Math.abs(east) * 2;
     const extentDepth = Math.abs(south) * 2;
-    const floor = new T.Mesh(
-        new T.PlaneGeometry(extentWidth + 300, extentDepth + 300),
-        materialFor("#dededf")
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.1;
-    scene.add(floor);
-
-    const features = makeBatches(T, world, materialFor, groupFor);
-    const boundaryMaterial = new T.LineBasicMaterial({ color: 0x444446 });
-    for (const polygon of (world.ward ? parts(world.ward.geometry) : [])) {
-        for (const ring of polygon) {
-            const geometry = new T.BufferGeometry().setFromPoints(
-                ring.map(projection.toWorld).map(([x, z]) => new T.Vector3(x, 0.35, z))
-            );
-            groupFor("boundary").add(new T.Line(geometry, boundaryMaterial));
+    // Ground follows the ward polygon, including holes and disconnected parts.
+    const floors=[];
+    for(const polygon of parts(world.ward.geometry)){
+        const floor=new T.Mesh(new T.ShapeGeometry(shapeFor(T,polygon,projection.toWorld)),materialFor("#dededf"));
+        floor.rotation.x=-Math.PI/2;floor.position.y=-0.1;
+        scene.add(floor);floors.push(floor);
+    }
+    const features=makeBatches(T,world,materialFor,groupFor);
+    // Static transparent holographic wall, without an additional animation loop.
+    const wallHeight=clamp(extentDepth*.025,28,72);
+    const wallMaterial=new T.ShaderMaterial({
+        transparent:true,depthWrite:false,side:T.DoubleSide,
+        uniforms:{wallHeight:{value:wallHeight},glow:{value:new T.Color("#23f1df")}},
+        vertexShader:`varying float vHeight;
+            void main(){vHeight=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+        fragmentShader:`varying float vHeight;uniform float wallHeight;uniform vec3 glow;
+            void main(){float y=clamp(vHeight/wallHeight,0.,1.);
+                float scan=smoothstep(.82,.98,cos(y*56.55));
+                float edge=pow(1.-y,6.)+pow(y,8.);
+                gl_FragColor=vec4(glow,.12+.15*scan+.24*edge);}`
+    });
+    const railMaterial=new T.LineBasicMaterial({color:"#39ffea",transparent:true,opacity:.95,depthWrite:false});
+    for(const polygon of parts(world.ward.geometry)){
+        for(const ring of polygon){
+            const path=ring.map(projection.toWorld),vertices=[];
+            for(let i=1;i<path.length;i++){
+                const [a,b]=[path[i-1],path[i]];
+                vertices.push(a[0],.35,a[1],b[0],.35,b[1],b[0],wallHeight,b[1],
+                    a[0],.35,a[1],b[0],wallHeight,b[1],a[0],wallHeight,a[1]);
+            }
+            const geometry=new T.BufferGeometry();
+            geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+            const curtain=new T.Mesh(geometry,wallMaterial);
+            curtain.renderOrder=20;groupFor("boundary").add(curtain);
+            for(const y of [.36,wallHeight]){
+                const rail=new T.Line(new T.BufferGeometry().setFromPoints(path.map(([x,z])=>new T.Vector3(x,y,z))),railMaterial);
+                rail.renderOrder=21;groupFor("boundary").add(rail);
+            }
         }
     }
+    element.dataset.wardBoundary="holographic-wall";
 
     const selection = new T.Mesh(
         new T.SphereGeometry(1, 12, 8),
@@ -333,13 +357,13 @@ export async function threeMap(element, world, selectPoint, options = {}) {
 
     function setLayers(next) {
         Object.assign(layers, next);
-        for (const [name, group] of groups) group.visible = layers[name] !== false;
+        for (const [name, group] of groups) group.visible = name === "boundary" || layers[name] !== false;
         draw();
     }
 
     function setSelection(point) {
-        selection.visible = !!point;
-        if (point) {
+        selection.visible = !!point && insideDisplayWard(world,point);
+        if (selection.visible) {
             const [x, z] = projection.toWorld(point);
             // The location is always a horizontal geographic coordinate.
             // For report picking, draw the indicator above the visible surface
@@ -378,7 +402,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         }
 
         const visible = features.filter(mesh => mesh.parent.visible);
-        const hit = ray.intersectObjects([...visible, floor], false)[0];
+        const hit = ray.intersectObjects([...visible, ...floors], false).find(hit=>insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z])));
         if (hit) {
             selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
         }
@@ -513,7 +537,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         setIssues(records, open) {
             openIssue = open;
             clearMarkers();
-            for (const record of records.slice(0, 600)) {
+            for (const record of records.filter(record=>insideDisplayWard(world,record.location)).slice(0, 600)) {
                 const [x, z] = projection.toWorld(record.location);
                 const marker = new T.Mesh(new T.SphereGeometry(1, 10, 8),
                     new T.MeshBasicMaterial({ color: markerColour(record.category), depthTest: false }));

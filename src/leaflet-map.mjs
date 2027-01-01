@@ -1,11 +1,14 @@
 import { COLOURS, defaultLayers, markerColour, featureName } from "./map-style.mjs";
 import { clamp, leafletResolution, leafletZoom } from "./map-camera.mjs";
+import { insideDisplayWard } from "./ward-display.mjs";
 
 const toLatLng = point => [point[1], point[0]];
 const toGeo = point => [point.lng, point.lat];
 
 export async function leafletMap(element, world, selectPoint, options = {}) {
     const L = await import("../vendor/leaflet/leaflet.esm.js");
+    element.dataset.wardBoundary=world?.ward?"outline":"unavailable";
+    if(world?.ward&&!world.wardClipped&&world.vectors.features.length)throw Error("Unclipped ward geography");
     const map = L.map(element, {
         preferCanvas: false,
         zoomControl: false,
@@ -25,6 +28,9 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     let needsInitialFit = false;
     const layers = defaultLayers();
     const groups = new Map();
+    map.createPane("ward-ground");map.getPane("ward-ground").style.zIndex="205";
+    map.createPane("ward-outline");map.getPane("ward-outline").style.zIndex="410";
+    if(world?.ward)L.geoJSON(world.ward,{pane:"ward-ground",interactive:false,style:{stroke:false,fillColor:"#dededf",fillOpacity:1}}).addTo(map);
     const selectionGroup = L.layerGroup().addTo(map);
     const issueGroup = L.layerGroup().addTo(map);
 
@@ -108,7 +114,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
             geometry.bindTooltip(label);
         }
         geometry.on("click", event => {
-            if (!disposed) selectPoint(toGeo(event.latlng), feature);
+            if (!disposed && insideDisplayWard(world,toGeo(event.latlng))) selectPoint(toGeo(event.latlng), feature);
         });
         geometry.addTo(group(layer));
     }
@@ -116,8 +122,8 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
     if (world?.ward) {
         L.geoJSON(world.ward, {
             interactive: false,
-            ...(options.reportPicker?{pane:"picker-boundary"}:{}),
-            style: { color: "#087d79", weight: 3, dashArray: "7 5", fillOpacity: options.reportPicker?0:0.025 }
+            pane:"ward-outline",
+            style: { color: "#16c8b9", weight: 4, fillOpacity: 0, className:"ward-outline" }
         }).addTo(group("boundary"));
     }
     groups.set("issues", issueGroup);
@@ -126,14 +132,14 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         if (disposed) return;
         Object.assign(layers, next);
         for (const [key, layer] of groups) {
-            if (layers[key] === false && map.hasLayer(layer)) map.removeLayer(layer);
-            if (layers[key] !== false && !map.hasLayer(layer)) layer.addTo(map);
+            if (key !== "boundary" && layers[key] === false && map.hasLayer(layer)) map.removeLayer(layer);
+            if ((key === "boundary" || layers[key] !== false) && !map.hasLayer(layer)) layer.addTo(map);
         }
     }
 
     function setSelection(point) {
         selectionGroup.clearLayers();
-        if (!point) return;
+        if (!point || !insideDisplayWard(world,point)) return;
         L.circleMarker(toLatLng(point), {
             ...(options.reportPicker?{pane:"picker-selection"}:{}),
             radius: 9, color: "#ffffff", weight: 3, fillColor: options.selectionColour || "#087d79",
@@ -159,7 +165,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         notify();
     }
 
-    map.on("click", event => { if (!disposed) selectPoint(toGeo(event.latlng), null); });
+    map.on("click", event => { if (!disposed && insideDisplayWard(world,toGeo(event.latlng))) selectPoint(toGeo(event.latlng), null); });
     map.on("moveend zoomend", notify);
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
@@ -187,7 +193,7 @@ export async function leafletMap(element, world, selectPoint, options = {}) {
         setIssues(records, openIssue) {
             if (disposed) return;
             issueGroup.clearLayers();
-            for (const record of records.slice(0, 600)) {
+            for (const record of records.filter(record=>insideDisplayWard(world,record.location)).slice(0, 600)) {
                 const marker = L.circleMarker(toLatLng(record.location), {
                     radius: 7, color: "#ffffff", fillColor: markerColour(record.category),
                     weight: 2, fillOpacity: 1, bubblingMouseEvents: false

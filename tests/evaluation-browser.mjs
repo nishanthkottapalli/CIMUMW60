@@ -26,7 +26,7 @@ let browser,page;
 try{
     browser=await chromium.launch({headless:true,args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
-    for(const url of [BOUNDARY_URL,BOUNDARY_MIRROR])await context.route(url,route=>route.fulfill({contentType:"application/json",
+    for(const url of [BOUNDARY_URL,BOUNDARY_MIRROR,"**/data/ward60-boundary.json"])await context.route(url,route=>route.fulfill({contentType:"application/json",
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
     await context.route("https://nishanthkottapalli.github.io/**",route=>route.abort());
     await context.route("https://overpass.private.coffee/**",route=>route.abort());

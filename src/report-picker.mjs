@@ -1,5 +1,6 @@
 /** Shared-engine report location picker. No raw report data is uploaded here. */
 import { leafletMap, threeMap } from "./maps.mjs";
+import { wardDisplayWorld, insideDisplayWard } from "./ward-display.mjs";
 import { loadPublishedBoundary, loadPublishedSnapshot, snapshotWorld, boundaryWorld } from "./public-geography.mjs";
 import { extractWard, points, bounds } from "./geography.mjs";
 import { fitSpan } from "./map-camera.mjs";
@@ -64,8 +65,8 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         if(renderer){
             navigation.update();
             $("map-gesture").textContent=mode==="3d"?
-                "Tap to pin · Drag to pan · Pinch to zoom · Two fingers or buttons to rotate. Switch to 2D for a top-down check.":
-                "Tap to pin · Drag to pan · Pinch or scroll to zoom.";
+                "Tap to pin · Drag · Pinch · Rotate":
+                "Tap to pin · Drag · Pinch";
         }
         onBusy(busy);
     }
@@ -84,9 +85,9 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
         switching=true;controls();
         let target=requested;
         if(target==="3d"&&(!world||world.boundaryOnly)){
-            target="2d";reason="3D needs verified street and building vectors. Showing the available 2D map.";
+            target="2d";reason="3D unavailable · 2D fallback.";
         }
-        const choose=point=>{if(!loading&&!switching&&canSelect())onSelect(point);};
+        const choose=point=>{if(!loading&&!switching&&canSelect()&&insideDisplayWard(world,point))onSelect(point);};
         try {
             dispose();
             if(target==="3d"){
@@ -100,7 +101,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                             lost=true;
                             if(!switching&&mode==="3d"){
                                 preferredMode="2d";
-                                reason="3D graphics were interrupted. The selected pin is preserved in 2D.";
+                                reason="3D interrupted · pin preserved in 2D.";
                                 void replace("2d",renderer?.getView()).catch(()=>{});
                             }
                         }
@@ -109,7 +110,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                     mode="3d";
                 }catch{
                     preferredMode="2d";
-                    reason="3D graphics are unavailable. Showing 2D; the selected pin is preserved.";
+                    reason="3D unavailable · pin preserved in 2D.";
                     dispose();target="2d";
                 }
             }
@@ -138,7 +139,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                 loadPublishedSnapshot({offlineOnly}).catch(()=>null)
             ]);
             let parsed=null;
-            if(snapshot){try{parsed=snapshotWorld(snapshot,boundary);}catch{}}
+            if(snapshot&&boundary){try{parsed=await wardDisplayWorld(snapshotWorld(snapshot,boundary));}catch{}}
             if(!parsed&&boundary)parsed=boundaryWorld(boundary);
             world=reportGeometry(parsed);
             names=catalogue(world);
@@ -148,7 +149,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
             if(world&&!world.boundaryOnly&&boundary)$("map-status").textContent="Verified OSM vector snapshot · approximate October 2025 ward outline.";
             else if(world&&!world.boundaryOnly)$("map-status").textContent="Verified OSM vectors · ward outline unavailable; membership cannot be confirmed.";
             else if(boundary)$("map-status").textContent="Approximate October 2025 ward outline · street vectors unavailable. Use GPS or known coordinates, or retry the map.";
-            else $("map-status").textContent="Map data unavailable. Retry to load the ward outline.";
+            else $("map-status").textContent="Ward outline unavailable. Map hidden until verified."
             reason="";
             await replace(preferredMode,previous);
         }catch{
