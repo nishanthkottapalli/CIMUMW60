@@ -57,7 +57,7 @@ export async function loadMumbaiContext({offlineOnly=false}={}){
             if(region){try{await cache?.put(URL_PATH,new Response(JSON.stringify(raw)));}catch{}return region;}
         }catch{}
     }
-    try{const old=await cache?.match(URL_PATH);if(old)return await validateRegionalSnapshot(await old.json());}catch{}
+    try{const old=await cache?.match(URL_PATH);if(old){const region=await validateRegionalSnapshot(await old.json());if(region)return {...region,reused:true};}}catch{}
     return null;
 }
 export function attachMumbaiContext(world,region){

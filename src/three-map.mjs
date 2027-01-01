@@ -211,13 +211,15 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const features=makeBatches(T,world,materialFor,groupFor);
     // The exterior is a continuous cartographic surface, not a claim of
     // surveyed land or terrain elevation. Water polygons overlay this base.
+    const contextObjects=[];
     for(const polygon of parts(world.contextGround||{})){
         const floor=new T.Mesh(new T.ShapeGeometry(shapeFor(T,polygon,projection.toWorld)),materialFor("#63727c"));
-        floor.rotation.x=-Math.PI/2;floor.position.y=-.27;groupFor("context").add(floor);
+        floor.rotation.x=-Math.PI/2;floor.position.y=-.27;groupFor("context").add(floor);contextObjects.push(floor);
     }
     const contextColours={building:"#99a5ad",road:"#b0bec4",footpath:"#81949c",water:"#476a82",landuse:"#788780",vegetation:"#527760",tree:"#4c805c","tree-trunk":"#655440",poi:"#9baeb6",barrier:"#89969d"};
-    if(world.contextFeatures?.length)makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
-        key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true);
+    if(world.contextFeatures?.length)contextObjects.push(...makeBatches(T,{...world,vectors:{features:world.contextFeatures}},
+        key=>materialFor(contextColours[key]||"#637782"),()=>groupFor("context"),true));
+    const nonReportableObjects=new Set(contextObjects);
     element.dataset.contextCount=String(world.contextFeatures?.length||0);
     element.dataset.contextBuildingCount=String(world.contextFeatures?.filter(f=>f.properties.layer==="building").length||0);
     element.dataset.regionalContext=world.contextExtended?"extended":"local";
@@ -273,7 +275,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     let span = 1000;
     let frame = 0;
     let disposed = false;
-    let needsInitialFit = false;
+    let needsInitialFit = false,homeFit=true,lastWidth=0,lastHeight=0;
     let openIssue = () => {};
     let gesture = null;
     const pointers = new Map();
@@ -302,13 +304,13 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     function render() {
         frame = 0;
         if (disposed || !element.clientWidth || !element.clientHeight) return;
-        if (needsInitialFit) {
+        if (needsInitialFit || (homeFit&&(element.clientWidth!==lastWidth||element.clientHeight!==lastHeight))) {
             const visible = viewport();
             const fit=fitWardCamera(wardVertices,visible.width,visible.height,{bearing:heading,elevation});
             target=fit.target;span=fit.span;
             needsInitialFit = false;
         }
-        const size = viewport();
+        const size = viewport();lastWidth=size.width;lastHeight=size.height;
         renderer.setSize(size.width, size.height, false);
         const aspect = size.width / size.height;
         camera.left = -span * aspect / 2;
@@ -342,7 +344,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function fit() {
-        target = [0, 0];
+        homeFit=true;target = [0, 0];
         heading = preset.bearing;
         elevation = preset.elevation;
         if (!element.clientWidth || !element.clientHeight) {
@@ -357,28 +359,28 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function zoom(steps) {
-        span = zoomSpan(span, steps, maximumSpan());
+        homeFit=false;span = zoomSpan(span, steps, maximumSpan());
         draw();
     }
 
     function rotate(degrees) {
-        heading = bearing(heading + degrees);
+        homeFit=false;heading = bearing(heading + degrees);
         draw();
     }
 
     function north() {
-        heading = 0;
+        homeFit=false;heading = 0;
         draw();
     }
 
     function tilt() {
-        elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
+        homeFit=false;elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
         draw();
     }
 
     function setView(view) {
         if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
-        needsInitialFit = false;
+        needsInitialFit = false;homeFit=false;
         target = projection.toWorld(view.centre);
         span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
         heading = view.is3d ? bearing(view.bearing || 0) : preset.bearing;
@@ -412,7 +414,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function pan(dx, dy) {
-        target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
+        homeFit=false;target = panTarget(target, dx, dy, span / viewport().height, heading, elevation);
         draw();
     }
 
@@ -433,8 +435,10 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         }
 
         const visible = features.filter(mesh => mesh.parent.visible);
-        const hit = ray.intersectObjects([...visible, ...floors], false).find(hit=>insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z])));
-        if (hit) {
+        // Exterior buildings and ground are visible occluders, not pickable
+        // issue assets. Do not click through them to hidden ward geometry.
+        const hit = ray.intersectObjects([...visible, ...floors,...contextObjects.filter(mesh=>mesh.parent.visible)], false)[0];
+        if (hit && !nonReportableObjects.has(hit.object) && insideDisplayWard(world,projection.toGeo([hit.point.x,hit.point.z]))) {
             selectPoint(projection.toGeo([hit.point.x, hit.point.z]), featureAt(hit));
         }
     }
@@ -464,7 +468,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         if (pointers.size >= 2) {
             const next = pair();
             if (gesture.kind === "multi") {
-                span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
+                homeFit=false;span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
                 pan(next.x - gesture.x, next.y - gesture.y);
                 heading = bearing(heading - (next.angle - gesture.angle) / RADIANS);
                 draw();
@@ -498,7 +502,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener("wheel", event => {
         event.preventDefault();
-        span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
+        homeFit=false;span = clamp(span * Math.exp(clamp(event.deltaY, -400, 400) * 0.0015), 12, maximumSpan());
         draw();
     }, { passive: false });
 
@@ -560,7 +564,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         label: "Three.js 3D",
         getView, setView, fit, zoom, rotate, north, tilt, setLayers, setSelection,
         focus(point) {
-            target = projection.toWorld(point);
+            homeFit=false;target = projection.toWorld(point);
             span = Math.min(span, 160);
             setSelection(point);
             draw();
