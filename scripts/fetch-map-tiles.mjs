@@ -64,6 +64,8 @@ export function styleProperties(layer, properties) {
         if(["0","no","false"].includes(oneWay))attributes.oneway="no";
         if(properties.layer!==undefined&&/^-?[0-9]{1,2}$/.test(String(properties.layer)))attributes.layer=String(properties.layer);
         if(typeof properties.service==="string"&&/^[a-z_]{1,32}$/.test(properties.service))attributes.service=properties.service;
+        if(kind==="footway"&&["sidewalk","crossing"].includes(properties.footway))attributes.footway=properties.footway;
+        for(const key of ["access","vehicle","motor_vehicle","motorcar"])if(typeof properties[key]==="string"&&/^[a-z_]{1,32}$/.test(properties[key]))attributes[key]=properties[key];
         if(construction)attributes.construction="yes";
         return {layer:foot?"footpath":"road",tags:{highway:kind,...structure,...attributes,...names}};
     }

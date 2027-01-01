@@ -3,13 +3,14 @@ import {buffered} from "./geography.mjs";
 export const SCHEMA="cimumw60.geography-release.v1";
 export const BOUNDARY_REVISION="e7867df1451d09351d4f2d870fe1603e17ca41d4";
 export const FILES=Object.freeze({road:"roads.geojson",footpath:"footpaths.geojson",building:"buildings.geojson",poi:"landmarks.geojson",tree:"trees.geojson",landuse:"vegetation.geojson",infrastructure:"infrastructure.geojson",water:"water.geojson"});
-const TYPES={road:["LineString","MultiLineString"],footpath:["LineString","MultiLineString"],building:["Polygon","MultiPolygon"],poi:["Point"],tree:["Point","LineString","MultiLineString"],landuse:["Polygon","MultiPolygon"],infrastructure:["Point"],water:["LineString","MultiLineString","Polygon","MultiPolygon"]};
+const TYPES={road:["LineString","MultiLineString","Polygon","MultiPolygon"],footpath:["LineString","MultiLineString","Polygon","MultiPolygon"],building:["Polygon","MultiPolygon"],poi:["Point"],tree:["Point","LineString","MultiLineString"],landuse:["Polygon","MultiPolygon"],infrastructure:["Point"],water:["LineString","MultiLineString","Polygon","MultiPolygon"]};
 const LICENSES=new Set(["ODbL-1.0","CC0-1.0","CC-BY-4.0","CC-BY-SA-4.0","PDDL-1.0","GODL-1.0"]);
-const ROAD_TEXT=new Set(["area:highway","oneway","junction","bridge","tunnel","covered","construction"]);
+const ROAD_TEXT=new Set(["area:highway","oneway","junction","bridge","tunnel","covered","construction","access","vehicle","motor_vehicle","motorcar","service","footway","sidewalk","ref"]);
+const ROAD_NUM=new Set(["width:carriageway"]);
 const TREE_TEXT=new Set(["genus","species:en","leaf_type","leaf_cycle"]);
 const TEXT=new Set(["name","species","condition","highway","kind","natural","landuse","leisure","surface","building","wetland",...ROAD_TEXT,...TREE_TEXT,
     "building:part","building:material","building:colour","roof:shape","roof:orientation","roof:material","roof:colour"]);
-const NUM=new Set(["height","diameter_crown","circumference","width","lanes","building:levels",
+const NUM=new Set(["height","diameter_crown","circumference","width","lanes","building:levels",...ROAD_NUM,
     "min_height","building:min_level","roof:height","roof:levels","roof:direction"]);
 const ensure=(v)=>{if(!v)throw Error("Invalid reviewed geographic release");};
 const exact=(v,keys)=>ensure(v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join(" ")===keys.split(" ").sort().join(" "));
@@ -49,7 +50,8 @@ export function validateRelease(value){
         const architecture=new Set(["building:part","building:material","building:colour","roof:shape","roof:orientation","roof:material","roof:colour","min_height","building:min_level","roof:height","roof:levels","roof:direction"]);
         for(const [k,v] of Object.entries(a.attributes)){
             if(architecture.has(k))ensure(a.layer==="building");
-            if(ROAD_TEXT.has(k))ensure(["road","footpath"].includes(a.layer));
+            if(ROAD_TEXT.has(k)||ROAD_NUM.has(k))ensure(["road","footpath"].includes(a.layer));
+            if(ROAD_NUM.has(k))ensure(number(v,.1,60));
             if(TREE_TEXT.has(k))ensure(a.layer==="tree");
             if(k==="wetland")ensure(a.layer==="landuse");
             if(TEXT.has(k))ensure(safeText(v));

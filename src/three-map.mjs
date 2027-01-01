@@ -15,7 +15,7 @@ import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera,
 import { insideDisplayWard } from "./ward-display.mjs";
 import {referencePlaneFootprint} from "./spatial/visible-area.mjs";
 import {composeLandCover} from "./geometry/surface-stack.mjs";
-import {marketRoadProfiles} from "./geometry/road-corridor.mjs";
+import {marketRoadProfiles,roadNetworkProfiles} from "./geometry/road-corridor.mjs";
 import {cameraDepthRange,sceneHeightRange} from "./scene/depth-policy.mjs";
 import {createSceneQuality} from "./scene/quality.mjs";
 import {createDiagnostics} from "./scene/diagnostics.mjs";
@@ -91,7 +91,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const clipping=globalThis.polygonClipping;
     const insideCover=composeLandCover(interiorRows,projection,clipping),outsideCover=composeLandCover(contextRows,projection,clipping);
     const buildingExposure=buildExposureCatalogue([...insideCover.features,...outsideCover.features],projection.toWorld,terrain,clipping);
-    const roadProfiles=marketRoadProfiles([...insideCover.features,...outsideCover.features],projection.toWorld);
+    const roadRows=[...insideCover.features,...outsideCover.features];
+    const roadProfiles=roadNetworkProfiles(roadRows,projection.toWorld);
     const renderWorld={...world,buildingExposure,roadProfiles};
     const features=makeBatches(T,{...renderWorld,vectors:{features:insideCover.features}},key=>materials.get(key),groupFor,false,terrain);
     const contextObjects=[];
@@ -101,7 +102,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const residentRows=outsideCover.features.filter(f=>!streamable(f));
     if(residentRows.length)contextObjects.push(...makeBatches(T,{...renderWorld,vectors:{features:residentRows}},
         key=>materials.get(key,true),()=>groupFor("context"),true,terrain));
-    element.dataset.marketRoadProfiles=String(roadProfiles.size);
+    element.dataset.marketRoadProfiles=String(marketRoadProfiles(roadRows,projection.toWorld).size);
+    element.dataset.roadNetworkProfiles=String(roadProfiles.size);
     element.dataset.architectureCount=String(world.architecture?.stats.rendered||0);
     element.dataset.buildingParts=String(world.architecture?.stats.parts||0);
     element.dataset.treeInstances=String(features.filter(m=>m.isInstancedMesh).reduce((n,m)=>n+m.count,0));

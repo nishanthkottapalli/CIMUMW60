@@ -6,6 +6,17 @@ const DEFAULT_WIDTH={motorway:12,trunk:11,primary:10,secondary:8,tertiary:7,
     motorway_link:5,trunk_link:5,primary_link:4.5,secondary_link:4.5,tertiary_link:4};
 const FOOT_WIDTH={pedestrian:5,footway:1.8,path:1.8,steps:1.5,cycleway:2.5,bridleway:2.5};
 export const footHighway=kind=>FOOT.has(kind);
+const VEHICLE=/^(motorway|trunk|primary|secondary|tertiary)(?:_link)?$|^(residential|unclassified|minor|service|living_street|track|road|busway|bus_guideway|raceway)$/;
+const RESTRICTED=new Set(["no","private","customers","delivery","destination","permit","agricultural","forestry"]);
+export function vehicleClass(tags={},layer=null){
+    const kind=String(tags["area:highway"]||tags.highway||"road").toLowerCase();
+    const foot=layer==="footpath"||FOOT.has(kind);
+    const access=String(tags.motorcar??tags.motor_vehicle??tags.vehicle??tags.access??"").toLowerCase();
+    if(foot||!VEHICLE.test(kind)||kind==="construction"||tags.construction==="yes")return "non-vehicle";
+    if(RESTRICTED.has(access)||["busway","bus_guideway","raceway"].includes(kind))return "restricted";
+    // A road class is not proof of public access or current traffic legality.
+    return ["yes","designated","permissive"].includes(access)?"mapped-permitted":"vehicle-class";
+}
 export function mappedWidth(value){
     const m=String(value??"").trim().match(/^(\d+(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet)?$/i);
     if(!m)return null;
@@ -18,15 +29,18 @@ export function roadSpec(tags={},layer=null){
     const explicit=mappedWidth(tags["width:carriageway"])??mappedWidth(tags.width);
     const lanes=Number(tags.lanes),hasLanes=Number.isInteger(lanes)&&lanes>0&&lanes<=16;
     const oneWay=["yes","1","-1","true"].includes(String(tags.oneway))||tags.junction==="roundabout";
-    const estimate=foot?(FOOT_WIDTH[kind]??1.8):hasLanes?lanes*3:
-        oneWay&&["residential","unclassified","minor","service","living_street"].includes(kind)?3.5:(DEFAULT_WIDTH[kind]??5.5);
+    const major=/^(motorway|trunk|primary|secondary|tertiary)(?:_link)?$/.test(kind);
+    // A traffic lane is not the whole paved envelope. Allow a modest
+    // cartographic margin on arterial roads; minor alleys remain narrow.
+    const oneLane=kind==="service"||kind==="track"?3.5:major?4.5:3.5;
+    const estimate=foot?(FOOT_WIDTH[kind]??1.8):hasLanes?(lanes===1?oneLane:lanes*3+(major?.75:0)):
+        oneWay?(major?Math.max(4.5,(DEFAULT_WIDTH[kind]??5.5)*.55):oneLane):(DEFAULT_WIDTH[kind]??5.5);
     const underground=["yes","building_passage","culvert"].includes(String(tags.tunnel))||Number(tags.layer)<0&&tags.covered==="yes";
     const bridge=!!tags.bridge&&tags.bridge!=="no";
     const construction=kind==="construction"||tags.construction==="yes";
-    const major=/^(motorway|trunk|primary|secondary|tertiary)(?:_link)?$/.test(kind);
     const unpaved=["unpaved","gravel","ground","dirt","sand","earth","compacted","fine_gravel"].includes(tags.surface);
     return {kind,width:explicit??estimate,widthSource:explicit!==null?"Mapped width":hasLanes&&!foot?"Lane-based estimate":"Class-based estimate",
-        foot,underground,bridge,construction,major,unpaved,surface:roadSurfaceClass(tags,foot,unpaved,construction),
+        foot,underground,bridge,construction,major,unpaved,oneWay,vehicle:vehicleClass(tags,layer),surface:roadSurfaceClass(tags,foot,unpaved,construction),
         // A small rendering offset for overlapping surfaces; not bridge elevation.
         displayOffset:bridge?.18:major?.12:.09,
         material:foot?"footpath":construction?"road-construction":unpaved?"road-unpaved":major?"road-major":"road-local"};
