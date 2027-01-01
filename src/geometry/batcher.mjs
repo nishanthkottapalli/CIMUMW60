@@ -4,6 +4,7 @@ import {buildingMeshes} from "./buildings.mjs";
 import {surfaceGeometry} from "./terrain.mjs";
 import {treeInstances} from "./vegetation.mjs";
 import {roadSpec} from "./road-spec.mjs";
+import {marketRoadProfiles} from "./road-corridor.mjs";
 import {depthStyle,roadMaterial} from "../scene/depth-policy.mjs";
 import {coverMaterial} from "./surface-stack.mjs";
 import {materialKey,splitMaterial} from "../materials/surface-classes.mjs";
@@ -12,6 +13,7 @@ import {materialKey,splitMaterial} from "../materials/surface-classes.mjs";
 export function makeBatches(T, world, materialFor, groupFor, context=false, terrain) {
     const chunks = new Map();
     const project = world.projection.toWorld;
+    const roadProfiles=world.roadProfiles??marketRoadProfiles(world.vectors.features,project);
 
     function add(geometry, layer, feature, material=layer) {
         if (!geometry) return;
@@ -60,6 +62,7 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
             const roadWidth=road?.width??(layer==="barrier"?.35:layer==="tree"?2.2:layer==="water"?Math.max(1,Number(tags.width)||2):width(tags));
             const surface=road?materialKey(roadMaterial(road.material,road.bridge),road.surface.kind):material;
             const edge=roadMaterial("road-edge",road?.bridge);
+            const profile=roadProfiles.get(feature);
             const style=depthStyle(surface);
             const y=style.order===30?(layer==="tree"?.18:.09):style.offset;
             if(road&&!road.foot&&!road.construction&&roadWidth>2){
@@ -67,8 +70,8 @@ export function makeBatches(T, world, materialFor, groupFor, context=false, terr
                 // rather than fighting with the adjoining street at a junction.
                 // Preserve the specified carriageway width; the understated
                 // cartographic casing is outside it, not subtracted from it.
-                add(roadGeometry(T,line,project,roadWidth+.24,depthStyle(edge).offset,terrain,{roundCaps:true}),layer,feature,edge);
-                add(roadGeometry(T,line,project,roadWidth,y,terrain,{roundCaps:true}),layer,feature,surface);
+                add(roadGeometry(T,line,project,profile?roadWidth:roadWidth+.24,depthStyle(edge).offset,terrain,{roundCaps:true,profile,casing:profile?.12:0}),layer,feature,edge);
+                add(roadGeometry(T,line,project,roadWidth,y,terrain,{roundCaps:true,profile}),layer,feature,surface);
             }else add(roadGeometry(T,line,project,roadWidth,y,terrain,{roundCaps:!!road}),layer,feature,surface);
         }
 

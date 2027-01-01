@@ -23,7 +23,7 @@ export function roadGeometry(T,line,project,roadWidth,y=.09,terrain={sample:()=>
     for(const p of projected)if(!distinct.length||distance(p,distinct.at(-1))>EPSILON)distinct.push(p);
     const closed=distinct.length>=4&&distance(distinct[0],distinct.at(-1))<=EPSILON;
     if(closed)distinct[distinct.length-1]=distinct[0];
-    const points=densify(distinct,terrain.spacing);
+    const points=densify(distinct,Math.min(terrain.spacing??Infinity,options.profile?.spacing??Infinity));
     if(points.length<2)return null;
     const normals=[];
     for(let i=1;i<points.length;i++){
@@ -35,17 +35,36 @@ export function roadGeometry(T,line,project,roadWidth,y=.09,terrain={sample:()=>
         const index=vertices.length/3;
         vertices.push(x,terrain.sample(x,z)+y,z);uv.push(x,z);return index;
     };
-    for(let i=0;i<points.length;i++){
+    const frames=points.map((p,i)=>{
         const a=normals[i===0&&closed?normals.length-1:Math.max(0,i-1)];
         const b=normals[i===points.length-1&&closed?0:Math.min(i,normals.length-1)];
         const sum=[a[0]+b[0],a[1]+b[1]],n=Math.hypot(...sum);
         const m=n>.001?[sum[0]/n,sum[1]/n]:b;
-        const scale=half/Math.max(.5,Math.abs(m[0]*b[0]+m[1]*b[1]));
-        for(const sign of [1,-1])vertex(points[i][0]+m[0]*scale*sign,points[i][1]+m[1]*scale*sign);
+        const denom=Math.max(.5,Math.abs(m[0]*b[0]+m[1]*b[1]));
+        return {m,denom,section:options.profile?.section(p,m,[m[1],-m[0]])??null};
+    });
+    // Only borrow a valid neighbouring cross-section over a short endpoint gap.
+    // Do not extrapolate a corridor across a missing opposing road.
+    const sections=frames.map((f,i)=>{
+        if(f.section||!options.profile)return f.section;
+        for(let step=1;step<=3;step++){
+            for(const j of [i-step,i+step]){
+                if(frames[j]?.section&&distance(points[i],points[j])<=6)return frames[j].section;
+            }
+        }
+        return null;
+    });
+    for(let i=0;i<points.length;i++){
+        const {m,denom}=frames[i],section=sections[i];
+        for(let side=0;side<2;side++){
+            // Profile distances are measured along the miter itself.
+            const scale=(section?section[side]:half/denom)+(options.casing??0),sign=side===0?1:-1;
+            vertex(points[i][0]+m[0]*scale*sign,points[i][1]+m[1]*scale*sign);
+        }
         // Upward winding in the X/Z plane: correct physical lighting.
         if(i){const k=2*(i-1);indices.push(k,k+2,k+1,k+2,k+3,k+1);}
     }
-    if(options.roundCaps&&!closed){
+    if(options.roundCaps&&!closed&&!options.profile){
         const cap=(p,normal,start,first,last)=>{
             const centre=vertex(p[0],p[1]),angle=Math.atan2(normal[1],normal[0])+(start?0:Math.PI);
             // Reuse the edge vertices exactly, including their terrain sample.

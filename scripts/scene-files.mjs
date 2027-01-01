@@ -20,6 +20,7 @@ export const SCENE_MODULES=[
     "src/geometry/shapes.mjs",
     "src/geometry/roads.mjs",
     "src/geometry/road-spec.mjs",
+    "src/geometry/road-corridor.mjs",
     "src/geometry/buildings.mjs",
     "src/geometry/building-exposure.mjs",
     "src/geometry/building-spec.mjs",
