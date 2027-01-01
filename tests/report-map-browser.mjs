@@ -136,6 +136,8 @@ try{
         assert.equal(await page.locator("#map").getAttribute("data-ward-boundary"),"outline");
         assert.equal(await page.locator("#map").getAttribute("data-tree-count"),"1");
         assert.ok(await page.locator("#map .leaflet-ward-context-pane canvas").count()>0);
+        // A pending Canvas redraw must not survive switching renderer.
+        await page.locator("#map-zoom-in").click();
         await page.locator("#fit").click();
         await page.locator("#map").click({position:{x:10,y:Math.floor((await page.locator("#map").boundingBox()).height/2)}});
         assert.equal(await page.locator("#lat").inputValue(),lat,"Exterior clicks must not move an existing pin");
