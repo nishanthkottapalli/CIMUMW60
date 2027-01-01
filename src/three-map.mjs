@@ -10,11 +10,13 @@ import {createMaterials} from "./materials/library.mjs";
 import {configureLighting} from "./scene/lighting.mjs";
 import {addWardBoundary} from "./scene/boundary.mjs";
 import { markerColour, defaultLayers, createMapLabels } from "./map-style.mjs";
-import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera } from "./map-camera.mjs";
+import { bearing, clamp, fitSpan, panTarget, zoomSpan, mapPreset, fitWardCamera, anchorGesture } from "./map-camera.mjs";
 import { insideDisplayWard } from "./ward-display.mjs";
 import {referencePlaneFootprint} from "./spatial/visible-area.mjs";
 import {composeLandCover} from "./geometry/surface-stack.mjs";
 import {cameraDepthRange,sceneHeightRange} from "./scene/depth-policy.mjs";
+import {createSceneQuality} from "./scene/quality.mjs";
+import {createDiagnostics} from "./scene/diagnostics.mjs";
 
 const RADIANS = Math.PI / 180;
 
@@ -37,8 +39,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     const T = await import("../vendor/three/three.module.js");
     const scene = new T.Scene();
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    configureLighting(T,scene,renderer);
+    const sun=configureLighting(T,scene,renderer);
 
     const canvas = renderer.domElement;
     element.replaceChildren(canvas);
@@ -95,6 +96,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     element.dataset.coverTrimmed=String(insideCover.stats.trimmed+outsideCover.stats.trimmed);
     element.dataset.coverRemoved=String(insideCover.stats.removed+outsideCover.stats.removed);
     element.dataset.coverSkipped=String(insideCover.stats.skipped+outsideCover.stats.skipped);
+    const quality=createSceneQuality(T,renderer,sun,[...features,...contextObjects],floors,materials,options.sceneQuality);
+    const diagnostics=createDiagnostics(element,renderer);
     const heightRange=sceneHeightRange([...floors,...features,...contextObjects]);
     // Include the exact wall height in the conservative vertical envelope.
     heightRange.maxY+=80;
@@ -157,8 +160,8 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             target=fit.target;span=fit.span;
             needsInitialFit = false;
         }
-        const size = viewport();lastWidth=size.width;lastHeight=size.height;
-        renderer.setSize(size.width, size.height, false);
+        const size = viewport();
+        const sizeChanged=size.width!==lastWidth||size.height!==lastHeight;
         const aspect = size.width / size.height;
         camera.left = -span * aspect / 2;
         camera.right = span * aspect / 2;
@@ -176,13 +179,19 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             targetY+Math.sin(altitude) * distance, target[1] + Math.cos(angle) * horizontal);
         camera.lookAt(target[0], targetY, target[1]);
         camera.updateProjectionMatrix();
+        const settings=quality.update({metresPerPixel:span/size.height,span,aspect,target,targetY,heightRange,contextVisible:layers.context!==false});
+        // Do not reset the drawing buffer during each rotation frame.
+        if(sizeChanged||settings.resized)renderer.setSize(size.width,size.height,false);
+        lastWidth=size.width;lastHeight=size.height;
 
         element.dataset.bearing=String(Math.round(bearing(heading)));
         element.dataset.elevation=String(Math.round(elevation));
         const markerSize = clamp(span / size.height * 5, 1.3, 60);
         for (const marker of markers.children) marker.scale.setScalar(markerSize);
         selection.scale.setScalar(markerSize * 1.2);
+        const submitStart=performance.now();
         renderer.render(scene, camera);
+        diagnostics.record(submitStart,settings);
         labels.update(point=>{const [x,z]=projection.toWorld(point),p=new T.Vector3(x,terrain.sample(x,z)+1,z).project(camera);return [(p.x+1)*size.width/2,(1-p.y)*size.height/2];},span/size.height,layers);
         if (renderer.getContext().isContextLost()) throw Error("WebGL context unavailable");
         options.onViewChange?.(getView());
@@ -215,17 +224,20 @@ export async function threeMap(element, world, selectPoint, options = {}) {
     }
 
     function rotate(degrees) {
-        homeFit=false;heading = bearing(heading + degrees);
+        heading = bearing(heading + degrees);
+        if(homeFit)needsInitialFit=true;
         draw();
     }
 
     function north() {
-        homeFit=false;heading = 0;
+        heading = 0;
+        if(homeFit)needsInitialFit=true;
         draw();
     }
 
     function tilt() {
-        homeFit=false;elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
+        elevation = elevation >= 84 ? 40 : Math.min(85, elevation + 15);
+        if(homeFit)needsInitialFit=true;
         draw();
     }
 
@@ -233,15 +245,16 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         if (!view?.centre || !Number.isFinite(view.metresPerPixel)) return;
         needsInitialFit = false;homeFit=false;
         target = projection.toWorld(view.centre);
-        span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
         heading = view.is3d ? bearing(view.bearing || 0) : preset.bearing;
         elevation = view.is3d ? clamp(view.elevation || preset.elevation, 35, 85) : preset.elevation;
+        span = clamp(view.metresPerPixel * viewport().height, 12, maximumSpan());
         draw();
     }
 
     function setLayers(next) {
         Object.assign(layers, next);
         materials.setContextVisible(layers.context!==false);
+        quality.invalidate();
         for (const [name, group] of groups) group.visible = name === "boundary" || layers[name] !== false;
         draw();
     }
@@ -321,9 +334,12 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         if (pointers.size >= 2) {
             const next = pair();
             if (gesture.kind === "multi") {
-                homeFit=false;span = clamp(span * gesture.distance / next.distance, 12, maximumSpan());
-                pan(next.x - gesture.x, next.y - gesture.y);
-                heading = bearing(heading - (next.angle - gesture.angle) / RADIANS);
+                homeFit=false;needsInitialFit=false;
+                const previousSpan=span,previousHeading=heading;
+                heading=bearing(heading-(next.angle-gesture.angle)/RADIANS);
+                span=clamp(span*gesture.distance/next.distance,12,maximumSpan());
+                const rect=canvas.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+                target=anchorGesture(target,[gesture.x-cx,gesture.y-cy],[next.x-cx,next.y-cy],previousSpan/viewport().height,span/viewport().height,previousHeading,heading,elevation);
                 draw();
             }
             gesture = { kind: "multi", ...next, moved: true };
@@ -403,10 +419,11 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             disposed = true;
             observer.disconnect();labels.dispose();
             scene.traverse(object => {
+                if(object.isInstancedMesh){object.dispose();for(const g of Object.values(object.userData.lodGeometries||{}))g.dispose();}
                 object.geometry?.dispose();
                 if (object.material && !Array.isArray(object.material)) object.material.dispose();
             });
-            materials.dispose();renderer.dispose();
+            quality.dispose();materials.dispose();renderer.dispose();
             renderer.forceContextLoss();
             canvas.remove();
             throw error;
@@ -418,6 +435,7 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         getView, setView, fit, zoom, rotate, north, tilt, setLayers, setSelection,
         getViewFootprint(){return !disposed&&lastWidth&&lastHeight?referencePlaneFootprint(T,camera,projection,terrain.sample(...target)):null;},
         setSceneMode(mode){materials.setMode(mode);element.dataset.sceneMode=mode;draw();},
+        setSceneQuality(profile){quality.setProfile(profile);draw();},
         focus(point) {
             homeFit=false;target = projection.toWorld(point);
             span = Math.min(span, 160);
@@ -447,13 +465,13 @@ export async function threeMap(element, world, selectPoint, options = {}) {
             clearMarkers();
             const geometries = new Set(), usedMaterials = new Set();
             scene.traverse(object => {
-                if(object.isInstancedMesh)object.dispose();
+                if(object.isInstancedMesh){object.dispose();for(const g of Object.values(object.userData.lodGeometries||{}))geometries.add(g);}
                 if (object.geometry) geometries.add(object.geometry);
                 if (object.material) usedMaterials.add(object.material);
             });
             geometries.forEach(geometry => geometry.dispose());
             usedMaterials.forEach(material => material.dispose());
-            materials.dispose();renderer.dispose();
+            quality.dispose();materials.dispose();renderer.dispose();
             renderer.forceContextLoss();
             canvas.remove();
         }

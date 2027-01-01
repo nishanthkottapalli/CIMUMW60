@@ -9,6 +9,8 @@ const SHELL = [
     "./src/spatial/view-panel.mjs",
     "./src/scene/lighting.mjs",
     "./src/scene/depth-policy.mjs",
+    "./src/scene/quality.mjs",
+    "./src/scene/diagnostics.mjs",
     "./src/geometry/surface-stack.mjs",
     "./src/scene/boundary.mjs",
     "./src/geometry/elevation.mjs",

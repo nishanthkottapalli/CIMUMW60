@@ -27,6 +27,8 @@ uniform float uContextVisible;
 uniform float uExterior;
 uniform float uGround;
 uniform float uBuilding;
+uniform float uFacades;
+uniform float uContact;
 uniform float uArchitecture;
 uniform float uSurface;
 uniform int uSceneMode;
@@ -45,7 +47,7 @@ vec2 imageUV=geoUv(vUrbanPosition.xz,uImageExtent);
 if(uSurface>.5 && uHasImagery>.5 && withinUv(imageUV)) {
     c=mix(c,texture2D(uSatellite,imageUV).rgb,.65);
 }
-if(uBuilding>.5 && abs(vUrbanNormal.y)<.45) {
+if(uBuilding>.5 && abs(vUrbanNormal.y)<.45 && uFacades>.5) {
     vec2 facadeGrid=vUrbanUv/vec2(3.,1.);
     vec2 cell=fract(facadeGrid);
     vec2 aa=max(fwidth(facadeGrid),vec2(.003));
@@ -53,6 +55,11 @@ if(uBuilding>.5 && abs(vUrbanNormal.y)<.45) {
         *smoothstep(.28-aa.y,.28+aa.y,cell.y)*(1.-smoothstep(.79-aa.y,.79+aa.y,cell.y));
     float detail=1.-smoothstep(.08,.45,max(aa.x,aa.y));
     c=mix(c,vec3(.12,.19,.23),windowMask*detail*.78);
+}
+// Analytic base shading, not screen-space ambient occlusion or measured shadow.
+if(uContact>.5 && uBuilding>.5 && abs(vUrbanNormal.y)<.45){
+    float baseFade=1.-smoothstep(0.,.65,vUrbanUv.y);
+    c*=1.-.17*baseFade;
 }
 if(uSceneMode==0) {
     float focus=(uGround>.5||uArchitecture>.5)?ward:1.-uExterior;
@@ -82,6 +89,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
     const satellite=satelliteTexture(T,world,imagery);
     const mode={value:SCENE_MODES[initialMode]??0};
     const contextVisible={value:world.contextGround?1:0};
+    const facades={value:1},contact={value:1};
     const materials=new Map();
     function get(layer,exterior=false){
         const key=layer+":"+exterior;
@@ -98,7 +106,7 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
             uMapExtent:{value:new T.Vector4(...terrain.extent)},uImageExtent:{value:new T.Vector4(...(satellite?.extent||terrain.extent))},
             uHasImagery:{value:satellite?1:0},uContextVisible:contextVisible,uExterior:{value:exterior?1:0},
             uGround:{value:layer==="ground"?1:0},uBuilding:{value:["building-wall","building-glass"].includes(layer)?1:0},
-            uArchitecture:{value:architecture?1:0},
+            uArchitecture:{value:architecture?1:0},uFacades:facades,uContact:contact,
             uSurface:{value:["ground","landuse","vegetation","mangrove","water"].includes(layer)?1:0},
             uSceneMode:mode,uTint:{value:new T.Color("#8eb5c5")}
         };
@@ -109,10 +117,10 @@ export function createMaterials(T,world,terrain,imagery,initialMode="focus"){
             shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\n"+fragmentCommon)
                 .replace("#include <color_fragment>","#include <color_fragment>\n"+colourFragment);
         };
-        material.customProgramCacheKey=()=>"cw60-urban-material-v3";
+        material.customProgramCacheKey=()=>"cw60-urban-material-v4";
         materials.set(key,material);return material;
     }
-    return {get,setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},
+    return {get,setDetail(settings){facades.value=settings.facades?1:0;contact.value=settings.contact?1:0;},setMode(name){if(Object.hasOwn(SCENE_MODES,name))mode.value=SCENE_MODES[name];},
         setContextVisible(visible){contextVisible.value=visible&&world.contextGround?1:0;},
         dispose(){for(const material of materials.values())material.dispose();mask.dispose();satellite?.texture.dispose();}};
 }
