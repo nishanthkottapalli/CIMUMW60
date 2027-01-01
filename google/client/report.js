@@ -271,7 +271,7 @@
         }));
     }
     async function initMap() {
-        if(sharedLoading || mapLoading)return;
+        if(sharedLoading || mapLoading || busy || pending)return;
         if(sharedPicker){await sharedPicker.load();return;}
         // Static evaluation uses exactly the main application's local renderer
         // modules. A future Apps Script deployment can use the same published
@@ -310,6 +310,7 @@
             $("report-map-fallback").textContent="Shared 3D map could not load. Showing available 2D geography.";
             $("report-map-fallback").hidden=false;
             await initMap2D();
+            $("map").dataset.mode="2d";
         }finally{sharedLoading=false;sync();}
     }
 

@@ -43,11 +43,16 @@ try{
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
     await context.route("https://cdn.jsdelivr.net/**",route=>route.fulfill({contentType:"application/json",
         headers:{"access-control-allow-origin":"*"},body:JSON.stringify(testBoundary)}));
+    // Exercise the self-contained fallback when the future Google host cannot load Pages modules.
+    await context.route("https://nishanthkottapalli.github.io/**",route=>route.abort());
     page=await context.newPage();
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
     await page.goto(base);
     await page.waitForFunction(()=>!document.querySelector("#send").disabled);
     assert.equal(await page.locator("[data-category]").count(),21);
+    assert.equal(await page.locator(".category-buttons button svg use").count(),21);
+    assert.equal(await page.locator('[data-photo-action="camera"] use').getAttribute("href"),"#CAMERA");
+    assert.equal(await page.locator('[data-photo-action="upload"] use').getAttribute("href"),"#UPLOAD");
     await page.locator('[data-category="S01"]').click();
     assert.equal(await page.locator("#photo-controls").isVisible(),false);
     await page.locator('[data-category="R01"]').click();

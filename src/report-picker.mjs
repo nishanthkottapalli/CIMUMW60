@@ -94,7 +94,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                 let lost=false;
                 try{
                     renderer=await threeMap(element,world,choose,{
-                        view,selectionColour:"#c3362d",onViewChange:navigation.update,
+                        view,reportPicker:true,selectionColour:"#c3362d",onViewChange:navigation.update,
                         onContextLost:()=>{
                             if(stamp!==epoch)return;
                             lost=true;
@@ -190,7 +190,7 @@ export function createReportPicker({onSelect,onBoundary,getSelection,canSelect,o
                 renderer.setView({...view,centre:[(w+e)/2,(s+n)/2],metresPerPixel:Math.max(.3,span/Math.max(1,element.clientHeight))});
                 renderer.setSelection(getSelection());
                 $("place-search").value=item.name;list.replaceChildren();
-                $("pin-status").textContent="Centred on "+item.name+". Tap the exact issue location to place a pin.";
+                $("pin-status").textContent="Centred on "+item.name+". "+(getSelection()?"Existing pin unchanged. ":"")+"Tap the exact issue location to place a pin.";
                 $("pin-status").classList.remove("pin-outside");
             };
             list.append(button);

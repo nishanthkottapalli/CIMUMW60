@@ -341,7 +341,17 @@ export async function threeMap(element, world, selectPoint, options = {}) {
         selection.visible = !!point;
         if (point) {
             const [x, z] = projection.toWorld(point);
-            selection.position.set(x, 4, z);
+            // The location is always a horizontal geographic coordinate.
+            // For report picking, draw the indicator above the visible surface
+            // at that coordinate (including a building roof), not behind it.
+            let y=4;
+            if(options.reportPicker){
+                const vertical=new T.Raycaster(new T.Vector3(x,10000,z),new T.Vector3(0,-1,0),0,20000);
+                scene.updateMatrixWorld(true);
+                const hit=vertical.intersectObjects(features.filter(mesh=>mesh.parent.visible),false)[0];
+                if(hit)y=Math.max(y,hit.point.y+3);
+            }
+            selection.position.set(x, y, z);
         }
         draw();
     }

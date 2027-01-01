@@ -32,6 +32,13 @@ async function ready(){
 }
 async function contextFor(viewport,mode="full"){
     const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+    if(mode==="no-webgl")await context.addInitScript(()=>{
+        const original=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,...args){
+            if(["webgl","webgl2","experimental-webgl"].includes(type))return null;
+            return original.call(this,type,...args);
+        };
+    });
     let tileRequests=0,markerRequests=0;
     context.on("request",request=>{
         if(request.url().includes("tile.openstreetmap.org"))tileRequests++;
@@ -67,10 +74,21 @@ async function contextFor(viewport,mode="full"){
 
 try{
     await ready();
-    browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+    browser=await chromium.launch({headless:true,args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
     for(const viewport of [{width:800,height:1280},{width:390,height:844}]){
         const test=await contextFor(viewport),page=test.page;
         assert.match(await page.locator("#map-status").textContent(),/Verified OSM vector snapshot/);
+        assert.equal(await page.locator("#map").getAttribute("data-mode"),"3d");
+        assert.equal(await page.locator("#report-mode3d").getAttribute("aria-pressed"),"true");
+        assert.equal(await page.locator("#map > canvas").count(),1);
+        assert.match(await page.locator("#report-engine").textContent(),/Three.js/);
+        const scale=Number(await page.locator("#map-scale").getAttribute("data-resolution"));
+        await page.locator("#map-zoom-in").click();
+        await page.waitForFunction(value=>Number(document.querySelector("#map-scale").dataset.resolution)<value,scale);
+        await page.locator("#map-rotate-right").click();
+        await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("30"));
+        await page.locator("#map-north").click();
+        await page.waitForFunction(()=>document.querySelector("#map-bearing").textContent.startsWith("0"));
         assert.equal(await page.locator("#map").getAttribute("data-vector-count"),"24");
         assert.equal(await page.locator("#map").getAttribute("data-point-count"),"12");
         assert.equal(await page.locator("#tiles").count(),0);
@@ -87,6 +105,17 @@ try{
         await page.locator("#centre-pin").click();
         assert.match(await page.locator("#pin-status").textContent(),/Inside approximate Ward 60/);
         const lat=await page.locator("#lat").inputValue(),lon=await page.locator("#lon").inputValue();
+        await page.locator("#note").fill("Synthetic draft retained across map modes");
+        await page.locator("#report-mode2d").click();
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.mode==="2d"&&!document.querySelector("#retry-map").disabled);
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
+        assert.equal(await page.locator("#note").inputValue(),"Synthetic draft retained across map modes");
+        assert.equal(await page.locator("#map .leaflet-overlay-pane img").count(),0);
+        await page.locator("#report-mode3d").click();
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.mode==="3d"&&!document.querySelector("#retry-map").disabled);
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
         await page.locator("#fit").click();
         assert.equal(await page.locator("#lat").inputValue(),lat);
         assert.equal(await page.locator("#lon").inputValue(),lon);
@@ -95,8 +124,26 @@ try{
         assert.equal(await page.locator("#lat").inputValue(),lat);
         assert.equal(await page.locator("#lon").inputValue(),lon);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const lost=await page.evaluate(()=>{
+            const canvas=document.querySelector("#map > canvas");
+            const gl=canvas.getContext("webgl2")||canvas.getContext("webgl");
+            const extension=gl?.getExtension("WEBGL_lose_context");
+            if(!extension)return false;
+            extension.loseContext();return true;
+        });
+        assert.equal(lost,true,"Test runner must exercise real WebGL context loss");
+        await page.waitForFunction(()=>document.querySelector("#map").dataset.mode==="2d"&&!document.querySelector("#retry-map").disabled);
+        assert.match(await page.locator("#report-map-fallback").textContent(),/interrupted/);
+        assert.equal(await page.locator("#lat").inputValue(),lat);
+        assert.equal(await page.locator("#lon").inputValue(),lon);
+        assert.equal(await page.locator("#note").inputValue(),"Synthetic draft retained across map modes");
         await test.verify();
     }
+    const blocked=await contextFor({width:390,height:844},"no-webgl");
+    assert.equal(await blocked.page.locator("#map").getAttribute("data-mode"),"2d");
+    assert.match(await blocked.page.locator("#report-map-fallback").textContent(),/unavailable/);
+    assert.equal(await blocked.page.locator("#map").getAttribute("data-vector-count"),"24");
+    await blocked.verify();
     const missing=await contextFor({width:390,height:844},"no-boundary");
     assert.match(await missing.page.locator("#map-status").textContent(),/outline unavailable/);
     assert.equal(await missing.page.locator("#map").getAttribute("data-vector-count"),"24");
@@ -105,6 +152,8 @@ try{
     const outline=await contextFor({width:390,height:844},"no-vectors");
     assert.match(await outline.page.locator("#map-status").textContent(),/street vectors unavailable/);
     assert.equal(await outline.page.locator("#map").getAttribute("data-vector-count"),"0");
+    assert.equal(await outline.page.locator("#map").getAttribute("data-mode"),"2d");
+    assert.equal(await outline.page.locator("#report-mode3d").isDisabled(),true);
     await outline.verify();
-    console.log("Report map: tagged OSM points suppressed, no raster/marker asset requests, tablet/mobile search, pin, retry and degraded-data behaviour verified.");
+    console.log("Report picker: default 3D, rotation/zoom, manual 2D, context-loss and startup fallback, coordinate/draft preservation, tagged points suppressed, no raster/marker requests.");
 }finally{await browser?.close();server.kill();}
