@@ -3,11 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { TAXONOMY } from "../src/taxonomy.mjs";
 import { CATEGORY_HELP } from "../src/category-guide.mjs";
+import {applyBrand} from "./brand.mjs";
 
 const read = file => fs.readFile(file,"utf8");
 const escapeScript = source => source.replace(/<\/script/gi,"<\\/script");
 export async function buildEvaluation(output) {
-    let html = await read("google/client/Index.template.html");
+    let html = applyBrand(await read("google/client/Index.template.html"),"./");
+    const brandCSS=await read("styles/brand.css");
     const css = await read("google/client/styles.css");
     const leafletCSS = (await read("node_modules/leaflet/dist/leaflet.css"))
         .replace(/url\([^)]*images\/[^)]+\)/g,"none");
@@ -34,7 +36,7 @@ export async function buildEvaluation(output) {
         .replace("Copy tracking code","Copy reference")
         .replace('<section class="step" id="tracking-section">','<section class="step" id="tracking-section" hidden>')
         .replace("<!-- CIVIC_ICONS -->",()=>sprite).replace("/* LEAFLET_CSS */",()=>leafletCSS)
-        .replace("/* CLIENT_CSS */",()=>css)
+        .replace("/* CLIENT_CSS */",()=>css).replace("/* BRAND_CSS */",()=>brandCSS)
         .replace("/* LEAFLET_JS */",()=>escapeScript(leaflet))
         .replace("/* SHARED_EDITOR_JS */",()=>escapeScript(helper+editor))
         .replace("/* REPORT_CLIENT_JS */",()=>escapeScript(transport+"\n"+reporter));
