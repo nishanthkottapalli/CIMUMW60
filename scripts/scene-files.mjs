@@ -11,6 +11,8 @@ export const SCENE_MODULES=[
     "src/scene/quality.mjs",
     "src/scene/mesh-stream.mjs",
     "src/spatial/mesh-tiles.mjs",
+    "src/spatial/region-tiles.mjs",
+    "src/spatial/region-transport.mjs",
     "src/scene/diagnostics.mjs",
     "src/geometry/surface-stack.mjs",
     "src/scene/boundary.mjs",
