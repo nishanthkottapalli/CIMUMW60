@@ -32,7 +32,7 @@ function elapsed(row) {
     const current=Date.parse(parts.year+"-"+parts.month+"-"+parts.day+"T00:00:00Z");
     return Math.max(0,Math.floor((current-Date.parse(row.sent_on+"T00:00:00Z"))/86400000))+" calendar days since dispatch";
 }
-export function createPublicBoard(onHotspots) {
+export function createPublicBoard(onHotspots,onLocate=()=>{}) {
     let snapshot=null;
     function render() {
         if(!snapshot)return;
@@ -42,7 +42,7 @@ export function createPublicBoard(onHotspots) {
         $("publication-cases").hidden=snapshot.state!=="published";
         $("board-heading").textContent=snapshot.state==="published"?"Reviewed evaluation cases":"No observations published";
         $("board-note").textContent=snapshot.state==="published"?
-            "Approved evaluation snapshot · "+snapshot.updated_at:
+            "Updated · "+new Date(snapshot.updated_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST":
             "No approved real evaluation cases have been published.";
         $("publication-data-state").textContent=snapshot.state==="published"?"Published evaluation snapshot":"Not published";
         const status=$("board-filter").value,category=$("board-category").value,office=$("board-office").value;
@@ -58,13 +58,16 @@ export function createPublicBoard(onHotspots) {
         head.append(tr);const body=node("tbody");
         for(const row of shown){
             const tr=node("tr");
-            for(const text of [row.case_id,CAT[row.category].name,row.place,row.office,elapsed(row),
-                row.status.replaceAll("_"," ")+(row.closure_reason?" · "+row.closure_reason:"")])tr.append(node("td",text));
+            const values=[row.case_id,CAT[row.category].name,row.place,row.office,elapsed(row),row.status.replaceAll("_"," ")+(row.closure_reason?" · "+row.closure_reason:"")];
+            const labels=["Case","Issue","Place","Office","Time","Status"];
+            values.forEach((text,index)=>{const td=node("td");td.dataset.label=labels[index];if(index===2){const button=node("button",text,"text-button case-place");button.type="button";button.title="Locate mapped public landmark (if available)";button.onclick=()=>onLocate(row);td.append(button);}else td.textContent=text;tr.append(td);});
             body.append(tr);
         }
         table.append(head,body);wrap.append(table);$("board-table").append(wrap);
     }
+    let loading=false;
     async function load() {
+        if(loading)return;loading=true;$("refresh-board").disabled=true;
         try {
             const response=await fetch("./data/publication.json",{cache:"no-cache",credentials:"same-origin"});
             if(!response.ok)throw Error("Publication unavailable");
@@ -78,7 +81,7 @@ export function createPublicBoard(onHotspots) {
             $("publication-cases").hidden=true;
             document.querySelectorAll(".board-metrics strong").forEach(item=>item.textContent="—");
             onHotspots([]);
-        }
+        }finally{loading=false;$("refresh-board").disabled=false;}
     }
     for(const id of ["board-filter","board-category","board-office"])$(id).onchange=render;
     $("board-search").oninput=render;

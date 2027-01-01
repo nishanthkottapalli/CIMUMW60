@@ -549,6 +549,12 @@
     timeNow();$("photo-controls").hidden=true;initMap();
     // Only non-sensitive category/track preferences are accepted from the URL.
     if (evaluation) {
+        // Consume a short-lived, same-tab public map selection. It is not a
+        // confirmed report location and no coordinates are carried in a URL.
+        try{
+            const raw=sessionStorage.getItem("cw60-selected-public-point");sessionStorage.removeItem("cw60-selected-public-point");
+            if(raw){const handoff=JSON.parse(raw);if(Date.now()-handoff.at>=0&&Date.now()-handoff.at<120000&&Array.isArray(handoff.point)&&handoff.point.length===2&&handoff.point.every(Number.isFinite))setLocation(handoff.point[1],handoff.point[0],"Map selection · confirm location");}
+        }catch{}
         const params = new URLSearchParams(location.search);
         requestedCategory = /^[SRE]\d{2}$/.test(params.get("category") || "") ? params.get("category") : null;
         if(isSecureContext && navigator.serviceWorker)navigator.serviceWorker.register("./service-worker.js",{updateViaCache:"none"}).catch(()=>{});

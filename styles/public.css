@@ -336,3 +336,39 @@ button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visibl
 /* Map names are derived from actual source features; the exterior is context only. */
 .geo-map-label { position:absolute; transform:translate(-50%,-50%); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; font-size:11px; line-height:15px; font-weight:650; color:#172c34; text-shadow:0 1px 2px #fff,1px 0 2px #fff,-1px 0 2px #fff; pointer-events:none; }
 .geo-context-label { color:#b8cad0; text-shadow:0 1px 3px #101c27,1px 0 2px #101c27,-1px 0 2px #101c27; }
+
+/* Unified civic workspace — no duplicate destination tabs or hotspot ranking. */
+.workspace-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+.workspace-title{font-size:22px;margin:0 0 12px}
+.civic-workspace{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:14px;align-items:start}
+.civic-workspace .map-card{height:auto;min-height:0;position:relative}
+.civic-workspace .map-stage{height:clamp(420px,65dvh,780px);flex:none;position:relative}
+.civic-workspace #map{height:100%;position:relative;background:#101c27}
+.civic-workspace .map-toolbar{gap:8px;flex-wrap:wrap;min-height:56px}
+.map-search-wrap{position:relative;min-width:120px;flex:1;padding:0;border:0}
+.map-search-wrap .search-field{margin:0}
+.map-search-wrap .search-results:not(:empty){position:absolute;top:100%;left:0;right:0;background:white;border:1px solid var(--border);z-index:1000;max-height:260px;overflow:auto;border-radius:8px;box-shadow:0 4px 18px #0002}
+.civic-workspace .map-toolbar-status{order:10;flex-basis:100%;font-size:11px}
+.map-layer-overlay{position:absolute;z-index:850;top:8px;left:8px;width:min(245px,70%);background:white;border-radius:10px;padding:9px;box-shadow:0 3px 14px #0003;max-height:85%;overflow:auto}
+.map-layer-overlay:not([open]){display:none}
+.map-inspection{padding:12px;border-bottom:1px solid var(--border)}
+.workspace-board{border:1px solid var(--border);border-radius:var(--radius);padding:13px;min-width:0;background:white;max-height:calc(65dvh + 155px);overflow:auto}
+.board-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.board-header h2{font-size:18px;margin:0}
+.workspace-board .board-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.workspace-board .board-metrics div{padding:10px}
+.workspace-board .board-metrics strong{font-size:24px}
+.workspace-board .empty-card{padding:12px;margin:8px 0;min-height:0}
+.workspace-board .empty-card h3{font-size:14px;margin:0 0 5px}
+.workspace-board .board-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.workspace-board .board-table-scroll{border:0;overflow:visible}
+.workspace-board .board-table{display:block;min-width:0}
+.workspace-board .board-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.workspace-board .board-table tbody,.workspace-board .board-table tr{display:block}
+.workspace-board .board-table tr{border:1px solid var(--border);border-radius:8px;margin:8px 0;padding:8px}
+.workspace-board .board-table td{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:3px;border:0;overflow-wrap:anywhere}
+.workspace-board .board-table td::before{content:attr(data-label);font-size:11px;color:var(--muted);flex:none}
+.workspace-board .case-place{text-align:right;padding:0}
+.report-cta{white-space:nowrap}
+@media(max-width:900px){.civic-workspace{grid-template-columns:1fr}.workspace-board{max-height:none}.civic-workspace .map-stage{height:clamp(340px,55dvh,620px)}}
+@media(max-width:700px){.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px}.workspace-title{font-size:18px}.workspace-actions{gap:0}.report-cta{position:fixed;z-index:1200;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));text-align:center;min-height:48px;display:flex;justify-content:center;align-items:center}.footer{padding-bottom:calc(76px + env(safe-area-inset-bottom))}.civic-workspace .map-card{order:0}.workspace-board{padding:10px}.map-search-wrap{flex-basis:100%}.workspace-actions .text-button{white-space:nowrap;font-size:12px}}
